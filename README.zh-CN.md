@@ -4,7 +4,7 @@
 
 _房间大灯关掉，只留一盏。_
 
-[English](./README.md) | [日本語](./README.ja.md)
+[English](./README.md) | **简体中文** | [日本語](./README.ja.md)
 
 <a href="https://community.obsidian.md/plugins/desklamp"><img src="img/open-in-obsidian-button.svg" alt="在 Obsidian 中打开 Desk Lamp" width="150"></a>
 
@@ -41,8 +41,6 @@ _房间大灯关掉，只留一盏。_
 下载 `main.js`、`manifest.json` 和 `styles.css`，放进
 `<vault>/.obsidian/plugins/desklamp/`，再到 **设置 → 第三方插件** 里启用。
 
-用 [BRAT](https://github.com/TfTHacker/obsidian42-brat)：把 `ouatis/obsidian-desklamp`
-加为插件源（仅对尝鲜未发布版本有用）。
 
 ## 特性
 

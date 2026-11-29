@@ -4,7 +4,7 @@
 
 _Room lights off, one lamp left on._
 
-[Chinese](./README.zh-CN.md) | [Japanese](./README.ja.md)
+**English** | [简体中文](./README.zh-CN.md) | [日本語](./README.ja.md)
 
 <a href="https://community.obsidian.md/plugins/desklamp"><img src="img/open-in-obsidian-button.svg" alt="Open Desk Lamp in Obsidian" width="150"></a>
 
@@ -54,8 +54,6 @@ from the
 them in `<vault>/.obsidian/plugins/desklamp/`, then enable it under
 **Settings → Community plugins**.
 
-With [BRAT](https://github.com/TfTHacker/obsidian42-brat): add `ouatis/obsidian-desklamp`
-as a plugin source (only useful for trying unreleased versions).
 
 ## Features
 

@@ -4,7 +4,7 @@
 
 _部屋の灯りを消して、一つだけ残す。_
 
-[English](./README.md) | [中文](./README.zh-CN.md)
+[English](./README.md) | [简体中文](./README.zh-CN.md) | **日本語**
 
 <a href="https://community.obsidian.md/plugins/desklamp"><img src="img/open-in-obsidian-button.svg" alt="Obsidian で Desk Lamp を開く" width="150"></a>
 
@@ -40,8 +40,6 @@ Obsidian 1.13.0 以降が必要です。
 `main.js`・`manifest.json`・`styles.css` をダウンロードし、
 `<vault>/.obsidian/plugins/desklamp/` に入れて、**設定 → コミュニティプラグイン**で有効化します。
 
-[BRAT](https://github.com/TfTHacker/obsidian42-brat) を使う場合：`ouatis/obsidian-desklamp`
-をプラグインソースに追加してください（未リリース版の試用専用です）。
 
 ## 特徴
 
