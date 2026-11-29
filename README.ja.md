@@ -90,3 +90,7 @@ npm ci && npm run verify
 [NOTICE.md](NOTICE.md)。
 
 この日本語 README は機械翻訳を整えたものです。母語話者による修正を歓迎します。
+
+## その他のプロジェクト
+
+[Scriptorium](https://github.com/ouatis/obsidian-scriptorium)（長文読書・執筆向け Obsidian テーマ） · [Collate (比稿)](https://github.com/ouatis/obsidian-bigao)（Obsidian 並列比較・差分ハイライトプラグイン） · [Skill Switchboard](https://github.com/ouatis/obsidian-skill-switchboard)（Agent Skills 同期・配布プラグイン） · [SIGIL](https://github.com/ouatis/hugo-theme-sigil)（ミニマルな Hugo ブログテーマ） · [プロジェクト一覧](https://ouatis.com/projects/)

@@ -93,3 +93,7 @@ npm ci && npm run verify
 [NOTICE.md](NOTICE.md)。
 
 语言选择会随笔记库保存，后续打开仍使用你选择的语言。
+
+## 更多项目
+
+[Scriptorium](https://github.com/ouatis/obsidian-scriptorium)（Obsidian 长文阅读与写作主题） · [Collate (比稿)](https://github.com/ouatis/obsidian-bigao)（Obsidian 并排对照与差异高亮插件） · [Skill Switchboard](https://github.com/ouatis/obsidian-skill-switchboard)（Agent Skills 跨运行时分发插件） · [SIGIL](https://github.com/ouatis/hugo-theme-sigil)（极简 Hugo 博客主题） · [全部项目](https://ouatis.com/projects/)
