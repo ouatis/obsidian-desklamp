@@ -456,6 +456,7 @@ const ABBREV_LIST = new Set([
 
 function wholePrefixBoundaries(text) {
 	const out = [];
+	const CLOSING_PUNCT = /["'”’」』）)\]】》]/;
 	for (let i = 0; i < text.length; i++) {
 		const ch = text[i];
 		if (!/[.!?。！？…]/.test(ch)) continue;
@@ -466,7 +467,7 @@ function wholePrefixBoundaries(text) {
 		const next = text[i + 1];
 		const nextIsEnd = next === undefined || /\s/.test(next);
 		const cjk = /[。！？…]/.test(ch);
-		const nextIsCloser = next !== undefined && /["'”’」』）)\]】》]/.test(next);
+		const nextIsCloser = next !== undefined && CLOSING_PUNCT.test(next);
 		if (!cjk && !nextIsEnd && !nextIsCloser) continue;
 		if (ch === ".") {
 			const before = text.slice(0, i);
@@ -476,7 +477,10 @@ function wholePrefixBoundaries(text) {
 			if (word.length === 1 && /^[A-Z]$/.test(m?.[1] ?? "")) continue;
 			if (/\d$/.test(before) && next !== undefined && /\d/.test(next)) continue;
 		}
-		out.push(i + 1);
+		let end = i + 1;
+		while (end < text.length && CLOSING_PUNCT.test(text[end])) end++;
+		i = end - 1;
+		out.push(end);
 	}
 	return out;
 }
@@ -691,6 +695,12 @@ t("override: CJK names work regardless of UI language", () => {
   assert.equal(readFocusOverride("小节"), "section", "simplified 节");
   assert.equal(readFocusOverride("行"), "line");
   assert.equal(readFocusOverride("句"), "sentence");
+  assert.equal(readFocusOverride("センテンス"), "sentence");
+});
+
+t("sentence: closing quotes stay attached to the sentence they close", () => {
+	assert.deepEqual(sentenceBoundaries("他说：「走吧。」我说好。"), [8, 12]);
+	assert.deepEqual(sentenceBoundaries('quote ends." Then more.'), [12, 23]);
 });
 
 /* --------------------------- dead setting keys --------------------------- */

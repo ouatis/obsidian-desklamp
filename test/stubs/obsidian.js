@@ -42,6 +42,7 @@ module.exports = {
 	PluginSettingTab,
 	Setting: class {},
 	MarkdownView: class {},
+	TFile: class {},
 	Notice: class {},
 	Modal: class {},
 	addIcon() {},

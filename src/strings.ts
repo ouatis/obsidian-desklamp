@@ -91,6 +91,22 @@ const en = {
     "Desk Lamp: kept the opacity from your previous focus plugin. Change it in settings.",
   ribbonOn: "Desk Lamp: on — click to switch off",
   ribbonOff: "Desk Lamp: off — click to switch on",
+
+  diagPlugin: (v: string) => `plugin loaded: v${v}`,
+  diagMasterSwitch: (on: boolean) => `master switch enabled: ${on}`,
+  diagGranularity: (g: string) => `global granularity: ${g}`,
+  diagOpacity: (o: number) => `opacity: ${o}`,
+  diagCurrentNote: (file: string) => `current note: ${file}`,
+  diagNoNote: "(no note open)",
+  diagFrontmatter: (key: string, val: string) => `frontmatter "${key}": ${val}`,
+  diagNone: "(none)",
+  diagInScope: (inScope: boolean) => `in scope: ${inScope}`,
+  diagNoMarkdown: "no markdown note open",
+  diagEditors: (n: number) => `editors attached: ${n}`,
+  diagDimmedLines: (n: number) => `lines currently carrying .dl-dim: ${n}`,
+  diagVerdictBlocked: (reason: string) => `VERDICT: not dimming, because: ${reason}`,
+  diagVerdictOk: "VERDICT: engine config looks correct",
+  diagCopied: " (full report copied to clipboard)",
 };
 
 type Dict = typeof en;
@@ -162,6 +178,22 @@ const zh: Dict = {
   noticeMigrated: "Desk Lamp：已沿用你原来使用的透明度设置，可在设置中调整。",
   ribbonOn: "Desk Lamp：已开启，点击关闭",
   ribbonOff: "Desk Lamp：已关闭，点击开启",
+
+  diagPlugin: (v: string) => `插件版本：v${v}`,
+  diagMasterSwitch: (on: boolean) => `总开关已开启：${on ? "是" : "否"}`,
+  diagGranularity: (g: string) => `全局粒度：${g}`,
+  diagOpacity: (o: number) => `暗化透明度：${o}`,
+  diagCurrentNote: (file: string) => `当前笔记：${file}`,
+  diagNoNote: "（未打开笔记）",
+  diagFrontmatter: (key: string, val: string) => `frontmatter "${key}"：${val}`,
+  diagNone: "（无）",
+  diagInScope: (inScope: boolean) => `在生效范围内：${inScope ? "是" : "否"}`,
+  diagNoMarkdown: "未打开 Markdown 笔记",
+  diagEditors: (n: number) => `已挂载编辑器数：${n}`,
+  diagDimmedLines: (n: number) => `当前带 .dl-dim 的行数：${n}`,
+  diagVerdictBlocked: (reason: string) => `结论：未变暗，原因：${reason}`,
+  diagVerdictOk: "结论：引擎配置正常",
+  diagCopied: "（完整诊断已复制到剪贴板）",
 };
 
 const ja: Dict = {
@@ -233,6 +265,22 @@ const ja: Dict = {
     "Desk Lamp：以前のフォーカスプラグインの不透明度を引き継ぎました。設定で変更できます。",
   ribbonOn: "Desk Lamp：オン（クリックでオフ）",
   ribbonOff: "Desk Lamp：オフ（クリックでオン）",
+
+  diagPlugin: (v: string) => `プラグイン版数：v${v}`,
+  diagMasterSwitch: (on: boolean) => `メインスイッチ有効：${on ? "はい" : "いいえ"}`,
+  diagGranularity: (g: string) => `全体の粒度：${g}`,
+  diagOpacity: (o: number) => `非フォーカス不透明度：${o}`,
+  diagCurrentNote: (file: string) => `現在のノート：${file}`,
+  diagNoNote: "（ノートが開かれていません）",
+  diagFrontmatter: (key: string, val: string) => `frontmatter "${key}"：${val}`,
+  diagNone: "（なし）",
+  diagInScope: (inScope: boolean) => `適用範囲内：${inScope ? "はい" : "いいえ"}`,
+  diagNoMarkdown: "Markdown ノートが開かれていません",
+  diagEditors: (n: number) => `接続中のエディタ数：${n}`,
+  diagDimmedLines: (n: number) => `.dl-dim 付き行数：${n}`,
+  diagVerdictBlocked: (reason: string) => `判定：暗くなっていません（理由：${reason}）`,
+  diagVerdictOk: "判定：エンジンの設定は正常です",
+  diagCopied: "（診断全文をクリップボードにコピーしました）",
 };
 
 export const DICTS: Record<Lang, Dict> = { en, zh, ja };

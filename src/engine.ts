@@ -241,7 +241,11 @@ export function sentenceBoundaries(text: string): number[] {
       if (/\d$/.test(before) && next !== undefined && /\d/.test(next)) continue;
     }
 
-    out.push(i + 1);
+    // Keep trailing closing quotes/brackets attached to the sentence they close.
+    let end = i + 1;
+    while (end < text.length && /["'”’」』）)\]】》]/.test(text[end])) end++;
+    i = end - 1;
+    out.push(end);
   }
   return out;
 }
@@ -543,7 +547,7 @@ export function readFocusOverride(value: unknown): Granularity | false | null {
     // Japanese words too (行 / 句 / 段落 / 小節), so this doubles as the
     // CJK path for frontmatter regardless of the UI language.
     if (v === "行") return "line";
-    if (v === "句") return "sentence";
+    if (v === "句" || v === "センテンス") return "sentence";
     if (v === "段落" || v === "段") return "paragraph";
     if (v === "小节" || v === "小節" || v === "节" || v === "節") {
       return "section";

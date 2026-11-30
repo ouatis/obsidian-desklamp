@@ -25,15 +25,15 @@ body.dl-active .cm-editor .dl-dim .table-wrapper {
 	opacity: 1;
 }
 
-/* Title dimming is opt-in and independent of the engine's own state. */
-body.dl-title-dim .view-header-title,
-body.dl-title-dim .inline-title {
+/* Title dimming is opt-in and scoped to each in-scope editor container. */
+.dl-title-dim .view-header-title,
+.dl-title-dim .inline-title {
 	opacity: var(--dl-dim, 0.3);
 	transition: opacity var(--dl-transition, 140ms) ease;
 }
 
-body.dl-title-dim .view-header-title:hover,
-body.dl-title-dim .inline-title:focus-within {
+.dl-title-dim .view-header-title:hover,
+.dl-title-dim .inline-title:focus-within {
 	opacity: 1;
 }
 
@@ -183,8 +183,8 @@ body.dl-title-dim .inline-title:focus-within {
 /* Respect the OS-level motion preference. */
 @media (prefers-reduced-motion: reduce) {
 	body.dl-active .cm-editor .dl-dim,
-	body.dl-title-dim .view-header-title,
-	body.dl-title-dim .inline-title {
+	.dl-title-dim .view-header-title,
+	.dl-title-dim .inline-title {
 		transition: none;
 	}
 }

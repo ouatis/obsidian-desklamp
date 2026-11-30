@@ -6,6 +6,7 @@ import {
   PluginSettingTab,
   Setting,
   SettingDefinitionItem,
+  TFile,
   addIcon,
   normalizePath,
   setIcon,
@@ -139,8 +140,13 @@ export default class JingyidianPlugin extends Plugin {
       window.clearTimeout(this.syncTimer);
       this.syncTimer = null;
     }
-    // Strip anything we put on <body> so nothing leaks after disabling.
+    // Strip anything we put on <body> or editor containers so nothing leaks after disabling.
     activeDocument.body.classList.remove("dl-title-dim", "dl-active");
+    for (const { view } of this.editorViews()) {
+      view.containerEl.classList.remove("dl-title-dim");
+      view.containerEl.style.removeProperty("--dl-dim");
+      view.containerEl.style.removeProperty("--dl-transition");
+    }
   }
 
   /** Strings for the selected UI language. */
@@ -328,10 +334,10 @@ export default class JingyidianPlugin extends Plugin {
   private frontmatterFlag(filePath: string): unknown {
     if (!this.settings.frontmatterKey) return undefined;
     const file = this.app.vault.getAbstractFileByPath(normalizePath(filePath));
-    if (!file || !("frontmatter" in file)) return undefined;
-    const fm = (file as { frontmatter?: Record<string, unknown> }).frontmatter;
-    if (!fm) return undefined;
-    return fm[this.settings.frontmatterKey];
+    if (!(file instanceof TFile)) return undefined;
+    return this.app.metadataCache.getFileCache(file)?.frontmatter?.[
+      this.settings.frontmatterKey
+    ];
   }
 
   private editorViews(): Array<{ view: MarkdownView; cm: unknown }> {
@@ -354,11 +360,22 @@ export default class JingyidianPlugin extends Plugin {
   private syncAllEditors() {
     let pending = 0;
     for (const { view, cm } of this.editorViews()) {
-      try {
-        applyConfigTo(
-          cm as Parameters<typeof applyConfigTo>[0],
-          this.configFor(view.file?.path ?? ""),
+      const cfg = this.configFor(view.file?.path ?? "");
+      const dimTitle =
+        cfg.enabled && cfg.dimTitle && view.getMode?.() !== "preview";
+      view.containerEl.classList.toggle("dl-title-dim", dimTitle);
+      if (dimTitle) {
+        view.containerEl.style.setProperty("--dl-dim", String(cfg.dimOpacity));
+        view.containerEl.style.setProperty(
+          "--dl-transition",
+          `${cfg.transitionMs}ms`,
         );
+      } else {
+        view.containerEl.style.removeProperty("--dl-dim");
+        view.containerEl.style.removeProperty("--dl-transition");
+      }
+      try {
+        applyConfigTo(cm as Parameters<typeof applyConfigTo>[0], cfg);
       } catch {
         pending++;
       }
@@ -388,10 +405,6 @@ export default class JingyidianPlugin extends Plugin {
   }
 
   private paintBodyClasses() {
-    activeDocument.body.classList.toggle(
-      "dl-title-dim",
-      this.settings.enabled && this.settings.dimTitle,
-    );
     activeDocument.body.classList.toggle("dl-active", this.settings.enabled);
   }
 
@@ -413,22 +426,24 @@ export default class JingyidianPlugin extends Plugin {
    * and without this the user has no way to tell which.
    */
   private diagnose() {
+    const t = this.t;
     const lines: string[] = [];
     const leaf = this.app.workspace.getActiveViewOfType(MarkdownView);
-    const file = leaf?.file?.path ?? "(no note open)";
+    const file = leaf?.file?.path ?? t.diagNoNote;
 
-    lines.push(`plugin loaded: v${this.manifest.version}`);
-    lines.push(`master switch enabled: ${this.settings.enabled}`);
-    lines.push(`global granularity: ${this.gLabel(this.settings.granularity)}`);
-    lines.push(`opacity: ${this.settings.dimOpacity}`);
-    lines.push(`current note: ${file}`);
+    lines.push(t.diagPlugin(this.manifest.version));
+    lines.push(t.diagMasterSwitch(this.settings.enabled));
+    lines.push(t.diagGranularity(this.gLabel(this.settings.granularity)));
+    lines.push(t.diagOpacity(this.settings.dimOpacity));
+    lines.push(t.diagCurrentNote(file));
 
     if (leaf?.file) {
       const fm = this.frontmatterFlag(leaf.file.path);
       lines.push(
-        `frontmatter "${this.settings.frontmatterKey}"：${
-          fm === undefined ? "(none)" : JSON.stringify(fm)
-        }`,
+        t.diagFrontmatter(
+          this.settings.frontmatterKey,
+          fm === undefined ? t.diagNone : JSON.stringify(fm),
+        ),
       );
       const inScope = pathInScope(
         leaf.file.path,
@@ -439,13 +454,13 @@ export default class JingyidianPlugin extends Plugin {
         },
         fm,
       );
-      lines.push(`in scope: ${inScope}`);
+      lines.push(t.diagInScope(inScope));
     } else {
-      lines.push("no markdown note open");
+      lines.push(t.diagNoMarkdown);
     }
 
     const editors = this.editorViews();
-    lines.push(`editors attached: ${editors.length}`);
+    lines.push(t.diagEditors(editors.length));
 
     // Does the DOM actually carry our class?
     let dimmed = 0;
@@ -457,14 +472,11 @@ export default class JingyidianPlugin extends Plugin {
         /* ignore */
       }
     }
-    lines.push(`lines currently carrying .dl-dim: ${dimmed}`);
+    lines.push(t.diagDimmedLines(dimmed));
 
     const reason = this.blockedReason();
-    lines.push(
-      reason
-        ? `VERDICT: not dimming, because: ${reason}`
-        : "VERDICT: engine config looks correct",
-    );
+    const verdict = reason ? t.diagVerdictBlocked(reason) : t.diagVerdictOk;
+    lines.push(verdict);
 
     const text = lines.join("\n");
     // The verdict goes to the Notice; the full chain goes to the clipboard
@@ -472,8 +484,10 @@ export default class JingyidianPlugin extends Plugin {
     // ask plugins to avoid logging to the console.
     if (navigator.clipboard) {
       void navigator.clipboard.writeText(text).catch(() => {});
+      new Notice(verdict + t.diagCopied, 8000);
+    } else {
+      new Notice(verdict, 8000);
     }
-    new Notice(text.split("\n").slice(-1)[0], 8000);
   }
 
   /* --------------------------- status bar ---------------------------- */
