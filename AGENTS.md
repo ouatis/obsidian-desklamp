@@ -41,6 +41,6 @@ release 作业——**verify 不过,发版不启动**。别绕过它。
   更难读。不要"修"它。
 - **不加回非聚焦窗口开关**:Obsidian 不暴露可靠的按窗口焦点状态,靠猜只会导致误判。
 - README 三语(en / README.zh-CN.md / README.ja.md)——改动同步三份。
-- 发布 = 打标签(release.yml 构建并挂 dist/ 三件套)。
+- 发布前用 `npm version patch --no-git-tag-version` 同步 package/manifest/versions，再提交并打与 manifest 版本一致的 tag(release.yml 构建并挂 dist/ 三件套)。
 - esbuild 产物经 minify:属性引号会被剥、逗号会变空格——对构建产物的
   任何 grep 必须引号与顺序无关。
