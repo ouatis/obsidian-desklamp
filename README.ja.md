@@ -12,6 +12,7 @@ _部屋の灯りを消して、一つだけ残す。_
   <img src="https://img.shields.io/github/v/release/ouatis/obsidian-desklamp?style=flat-square&label=version&color=c24e18" alt="Latest release">
   <img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fobsidianmd%2Fobsidian-releases%2Fmaster%2Fcommunity-plugin-stats.json&query=$.desklamp.downloads&style=flat-square&logo=obsidian&logoColor=white&label=downloads&color=6d665d&cacheSeconds=3600" alt="Gallery downloads">
   <img src="https://img.shields.io/github/license/ouatis/obsidian-desklamp?style=flat-square&label=license&color=406e40" alt="MIT License">
+  <a href="https://community.obsidian.md/plugins/desklamp"><img src="https://img.shields.io/badge/Obsidian-1.13.0%2B-6d665d?style=flat-square&logo=obsidian&logoColor=white" alt="Obsidian 1.13.0 or newer"></a>
 </p>
 
 </div>
@@ -34,7 +35,7 @@ _部屋の灯りを消して、一つだけ残す。_
 Obsidian 1.13.0 以降が必要です。
 
 **Obsidian から**：コミュニティプラグインを有効にし、**設定 → コミュニティプラグイン → 参照**で「Desk Lamp」を検索。掲載ページは
-[community.obsidian.md/plugins/desklamp](https://community.obsidian.md/plugins/desklamp)。
+[community.obsidian.md/plugins/desklamp](https://community.obsidian.md/plugins/desklamp)。直接開く場合は [Obsidian で開く](obsidian://show-plugin?id=desklamp)。
 
 手動の場合：[最新リリース](https://github.com/ouatis/obsidian-desklamp/releases)から
 `main.js`・`manifest.json`・`styles.css` をダウンロードし、

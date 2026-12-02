@@ -12,6 +12,7 @@ _房间大灯关掉，只留一盏。_
   <img src="https://img.shields.io/github/v/release/ouatis/obsidian-desklamp?style=flat-square&label=version&color=c24e18" alt="Latest release">
   <img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fobsidianmd%2Fobsidian-releases%2Fmaster%2Fcommunity-plugin-stats.json&query=$.desklamp.downloads&style=flat-square&logo=obsidian&logoColor=white&label=downloads&color=6d665d&cacheSeconds=3600" alt="Gallery downloads">
   <img src="https://img.shields.io/github/license/ouatis/obsidian-desklamp?style=flat-square&label=license&color=406e40" alt="MIT License">
+  <a href="https://community.obsidian.md/plugins/desklamp"><img src="https://img.shields.io/badge/Obsidian-1.13.0%2B-6d665d?style=flat-square&logo=obsidian&logoColor=white" alt="Obsidian 1.13.0 or newer"></a>
 </p>
 
 </div>
@@ -34,7 +35,7 @@ _房间大灯关掉，只留一盏。_
 需要 Obsidian 1.13.0 或更新版本。
 
 **从 Obsidian 安装**：开启第三方插件后，设置 → 第三方插件 → 浏览，搜「Desk Lamp」即可。条目页在
-[community.obsidian.md/plugins/desklamp](https://community.obsidian.md/plugins/desklamp)。
+[community.obsidian.md/plugins/desklamp](https://community.obsidian.md/plugins/desklamp)。也可以直接在 Obsidian 里打开：[安装 Desk Lamp](obsidian://show-plugin?id=desklamp)。
 
 手动安装：从
 [最新 release](https://github.com/ouatis/obsidian-desklamp/releases)

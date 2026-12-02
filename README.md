@@ -12,6 +12,7 @@ _Room lights off, one lamp left on._
   <img src="https://img.shields.io/github/v/release/ouatis/obsidian-desklamp?style=flat-square&label=version&color=c24e18" alt="Latest release">
   <img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fobsidianmd%2Fobsidian-releases%2Fmaster%2Fcommunity-plugin-stats.json&query=$.desklamp.downloads&style=flat-square&logo=obsidian&logoColor=white&label=downloads&color=6d665d&cacheSeconds=3600" alt="Gallery downloads">
   <img src="https://img.shields.io/github/license/ouatis/obsidian-desklamp?style=flat-square&label=license&color=406e40" alt="MIT License">
+  <a href="https://community.obsidian.md/plugins/desklamp"><img src="https://img.shields.io/badge/Obsidian-1.13.0%2B-6d665d?style=flat-square&logo=obsidian&logoColor=white" alt="Obsidian 1.13.0 or newer"></a>
 </p>
 
 </div>
@@ -47,6 +48,7 @@ Requires Obsidian 1.13.0 or newer.
 **Settings → Community plugins → Browse** and search for **Desk Lamp**. The
 listing lives at
 [community.obsidian.md/plugins/desklamp](https://community.obsidian.md/plugins/desklamp).
+Or [open it directly in Obsidian](obsidian://show-plugin?id=desklamp).
 
 Manual, if you prefer: download `main.js`, `manifest.json` and `styles.css`
 from the
