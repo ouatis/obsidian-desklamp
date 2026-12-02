@@ -7,6 +7,7 @@ export default defineConfig(
 		'node_modules',
 		'main.js',
 		'versions.json',
+		'version-bump.mjs',
 		'esbuild.config.mjs',
 		'scripts',
 		'test',
