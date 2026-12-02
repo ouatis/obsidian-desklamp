@@ -71,6 +71,7 @@ export default class JingyidianPlugin extends Plugin {
   private statusBarEl: HTMLElement | null = null;
   private ribbonEl: HTMLElement | null = null;
   private syncTimer: number | null = null;
+  private retryTimer: number | null = null;
   private retryCount = 0;
 
   async onload() {
@@ -139,6 +140,10 @@ export default class JingyidianPlugin extends Plugin {
     if (this.syncTimer !== null) {
       window.clearTimeout(this.syncTimer);
       this.syncTimer = null;
+    }
+    if (this.retryTimer !== null) {
+      window.clearTimeout(this.retryTimer);
+      this.retryTimer = null;
     }
     // Strip anything we put on <body> or editor containers so nothing leaks after disabling.
     activeDocument.body.classList.remove("dl-title-dim", "dl-active");
@@ -384,8 +389,16 @@ export default class JingyidianPlugin extends Plugin {
 
     if (pending > 0 && this.retryCount < 4) {
       this.retryCount++;
-      window.setTimeout(() => this.syncAllEditors(), 60);
+      if (this.retryTimer !== null) window.clearTimeout(this.retryTimer);
+      this.retryTimer = window.setTimeout(() => {
+        this.retryTimer = null;
+        this.syncAllEditors();
+      }, 60);
       return;
+    }
+    if (this.retryTimer !== null) {
+      window.clearTimeout(this.retryTimer);
+      this.retryTimer = null;
     }
     this.retryCount = 0;
   }

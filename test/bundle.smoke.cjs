@@ -165,10 +165,11 @@ t("re-syncs when a note is opened, not only when edited", () => {
   }
 });
 
-t("clears the debounce timer on unload", () => {
-  // Everything else is cleaned up via registerEvent / register, so the
-  // debounce timer must not outlive the plugin.
-  assert.ok(src.includes("clearTimeout"), "must clear the debounce timer");
+t("clears debounce and retry timers on unload", () => {
+  // Everything else is cleaned up via registerEvent / register, so these
+  // timers must not outlive the plugin.
+  assert.ok(src.includes("clearTimeout"), "must clear timers");
+  assert.ok(src.includes("retryTimer"), "must track the editor retry timer");
 });
 
 t("ships no real vault paths or project names", () => {

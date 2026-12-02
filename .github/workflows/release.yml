@@ -17,20 +17,13 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci
-      - name: Dependency audit
-        run: npm run audit:deps
-      - name: Typecheck
-        run: npm run typecheck
-      - name: Lint
-        run: npm run lint
-      - name: Engine tests
-        run: npm test
+      - name: Validate release tag and version metadata
+        if: startsWith(github.ref, 'refs/tags/')
+        run: npm run validate:release -- "$GITHUB_REF_NAME"
+      - name: Verify plugin
+        run: npm run verify
       - name: Performance probe
         run: node --experimental-strip-types test/perf.mjs
-      - name: Build
-        run: npm run build
-      - name: Bundle smoke test
-        run: npm run test:bundle
 
   release:
     needs: verify
