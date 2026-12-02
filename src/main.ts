@@ -536,7 +536,7 @@ export default class JingyidianPlugin extends Plugin {
   }
 
   private renderStatusBar() {
-    if (!this.settings.showStatusBar) {
+    if (!this.settings.showStatusBar || !this.settings.enabled) {
       this.clearStatusBar();
       return;
     }
@@ -551,29 +551,22 @@ export default class JingyidianPlugin extends Plugin {
     }
     this.statusBarEl.setAttribute("aria-label", this.t.statusClickHint);
     this.statusBarEl.setAttribute("title", this.t.statusClickHint);
-    const reason = this.blockedReason();
-    const lit = reason === null;
     // Show the granularity actually in force for the current note, which
     // may have been pinned by that note's frontmatter.
     const leaf = this.app.workspace.getActiveViewOfType(MarkdownView);
     const effective = this.effectiveGranularity(leaf?.file?.path ?? "");
-    // The status bar is the diagnosis: it says whether the engine is
-    // actually darking lines, and if not, why.
     this.statusBarEl.empty();
     // The lamp glyph rides at the left edge — the same two-weight Phosphor
-    // pair as the ribbon, swapping outline/fill with the state, so the
-    // object is recognisable at both ends of the window.
+    // pair as the ribbon, so the object stays recognisable at both ends.
     const lamp = this.statusBarEl.createSpan({ cls: "dl-status-bar-lamp" });
     lamp.setAttribute("aria-hidden", "true");
-    setIcon(lamp, lit ? "dl-lamp-on" : "dl-lamp-off");
+    setIcon(lamp, "dl-lamp-on");
     this.statusBarEl.createSpan({
-      text: `${this.settings.statusText} ${
-        lit ? this.t.on : this.t.off
-      } · ${this.gLabel(effective)}${
+      text: `${this.settings.statusText} · ${this.gLabel(effective)}${
         effective !== this.settings.granularity ? ` ${this.t.perNote}` : ""
-      }${reason ? ` · ${reason}` : ""}`,
+      }`,
     });
-    this.statusBarEl.toggleClass("is-active", lit);
+    this.statusBarEl.toggleClass("is-active", true);
   }
 
   private clearStatusBar() {

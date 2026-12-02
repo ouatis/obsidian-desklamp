@@ -285,19 +285,37 @@ t("multi-line onlyPaths and exceptPaths round-trip with real newlines", () => {
 t("status styling belongs only to Desk Lamp's own item", () => {
   const plugin = new PluginClass({ workspace: { getActiveViewOfType: () => null } }, manifest);
   const classes = [];
+  const texts = [];
+  let addCount = 0;
+  let removed = 0;
   // Surface mirrors a real Obsidian status-bar item: the indicator is also
   // the granularity control, so the stub carries the DOM methods it uses.
-  plugin.addStatusBarItem = () => ({
-    addClass: cls => classes.push(cls),
-    setText() {},
-    empty() {},
-    createSpan() { return { setAttribute() {}, createSpan() {} }; },
-    toggleClass() {},
-    setAttribute() {},
-    onClickEvent() {},
-  });
+  plugin.addStatusBarItem = () => {
+    addCount++;
+    return {
+      addClass: cls => classes.push(cls),
+      setText() {},
+      empty() {},
+      createSpan(opts) {
+        if (opts?.text) texts.push(opts.text);
+        return { setAttribute() {}, createSpan() {} };
+      },
+      toggleClass() {},
+      setAttribute() {},
+      onClickEvent() {},
+      remove() { removed++; },
+    };
+  };
   plugin.renderStatusBar();
+  assert.equal(addCount, 0, "status bar stays hidden while the lamp is off");
+  plugin.settings.enabled = true;
+  plugin.renderStatusBar();
+  assert.equal(addCount, 1);
   assert.deepEqual(classes, ["dl-status-bar"]);
+  assert.deepEqual(texts, ["Desk Lamp · paragraph"]);
+  plugin.settings.enabled = false;
+  plugin.renderStatusBar();
+  assert.equal(removed, 1, "turning the lamp off clears the status bar item");
   const css = fs.readFileSync(path.join(PROJECT, "styles.css"), "utf8");
   assert.match(css, /\.status-bar-item\.dl-status-bar\.is-active/);
   assert.doesNotMatch(css, /body\.dl-active\s+\.status-bar-item\.is-active/);
