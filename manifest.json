@@ -3,7 +3,7 @@
 	"name": "Desk Lamp",
 	"version": "0.7.3",
 	"minAppVersion": "1.13.0",
-	"description": "Room lights off, one lamp left on.",
+	"description": "写作时只留一盏灯：高亮当前行、句、段落或小节，其余柔和变暗。Room lights off, one lamp left on.",
 	"author": "SigiL",
 	"authorUrl": "https://github.com/ouatis",
 	"isDesktopOnly": false
