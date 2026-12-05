@@ -68,13 +68,38 @@ function cfgOf(state: EditorState): EngineConfig {
 }
 
 /**
- * Heading nodes as emitted by the markdown parser:
- *   "# Title"     -> ATXHeading1 .. ATXHeading6
+ * Two parsers name the same structure differently; the engine reads both.
+ *
+ * Lezer's markdown parser (the one test/engine.test.mjs runs) emits blocks:
+ *   "# Title"      -> ATXHeading1 .. ATXHeading6
  *   "Title\n=====" -> SetextHeading1 / SetextHeading2
+ *   ListItem, FencedCode, Blockquote
+ *
+ * Obsidian's editor emits none of those. Its tree wraps each line in one
+ * node named after the line's classes, joined with "_" (recorded from
+ * Obsidian 1.16.0; the tests replay that tree):
+ *   "# Title"         -> HyperMD-header_HyperMD-header-1
+ *   Setext underline  -> HyperMD-header-line_HyperMD-header-line-2
+ *   "- item"          -> HyperMD-list-line_HyperMD-list-line-1
+ *   its later lines   -> …_HyperMD-list-line-nobullet
+ *   "> quote"         -> HyperMD-quote_HyperMD-quote-1
+ *   fenced code       -> HyperMD-codeblock_…
+ *   frontmatter       -> HyperMD-frontmatter
+ * Reading only Lezer's names made every heading level 0 inside Obsidian:
+ * section mode lit the whole note, and paragraph mode ran across list
+ * items, headings and code.
+ *
  * A Setext heading spans two lines, so both of its lines report the level.
  */
-const HEADING_RE = /^(?:ATX|Setext)Heading([1-6])$/;
+const HEADING_RE =
+  /^(?:ATX|Setext)Heading([1-6])$|(?:^|_)HyperMD-header(?:-line)?-([1-6])(?:_|$)/;
 const ATX_RE = /^ {0,3}(#{1,6})(?:[ \t]+.*|[ \t]*)$/;
+/** Blocks whose lines keep their own rhythm and never continue a paragraph. */
+const OWN_RHYTHM_RE =
+  /^(?:FencedCode|Blockquote)$|(?:^|_)HyperMD-(?:codeblock|quote|frontmatter)(?:_|$)/;
+/** An Obsidian list line; the lines that continue an item also say nobullet. */
+const LIST_LINE_RE = /(?:^|_)HyperMD-list-line(?:_|$)/;
+const NO_BULLET_RE = /(?:^|_)HyperMD-list-line-nobullet(?:_|$)/;
 
 function headingLevelAt(state: EditorState, lineNo: number): number {
   const line = state.doc.line(lineNo);
@@ -86,7 +111,7 @@ function headingLevelAt(state: EditorState, lineNo: number): number {
     const node = tree.resolveInner(line.to, -1);
     for (let n: typeof node | null = node; n; n = n.parent) {
       const m = HEADING_RE.exec(n.name);
-      if (m) return Number(m[1]);
+      if (m) return Number(m[1] ?? m[2]);
     }
     return 0;
   }
@@ -101,26 +126,42 @@ function isContinuation(state: EditorState, lineNo: number): boolean {
 	if (headingLevelAt(state, lineNo) > 0) return false;
 	const inner = syntaxTree(state).resolveInner(line.to, -1);
 	for (let n: typeof inner | null = inner; n; n = n.parent) {
-		// Code fences and block quotes own their own rhythm.
-		if (n.name === "FencedCode" || n.name === "Blockquote") return false;
+		// Code fences, block quotes and frontmatter own their own rhythm.
+		if (OWN_RHYTHM_RE.test(n.name)) return false;
 	}
 	return true;
 }
 
 /**
- * Identity of the list item a line belongs to: the innermost ListItem
- * node's start offset, or null when the line is outside any list. Two
- * lines light together only when this identity matches, so one bullet is
- * one focus unit — in a long checklist, the item being written stays lit
- * and every other item dims.
+ * Identity of the list item a line belongs to, or null when the line is
+ * outside any list. Two lines light together only when this identity
+ * matches, so one bullet is one focus unit — in a long checklist, the item
+ * being written stays lit and every other item dims.
+ *
+ * Lezer: the innermost ListItem node's start offset. Obsidian has no node
+ * that spans an item: a bullet line starts one and the nobullet lines
+ * under it continue it, so the identity is where that bullet line starts
+ * (or where the run of continuation lines starts, if no bullet heads it).
  */
 function listItemIdentity(state: EditorState, lineNo: number): number | null {
-	const line = state.doc.line(lineNo);
-	const node = syntaxTree(state).resolveInner(line.to, -1);
-	for (let n: typeof node | null = node; n; n = n.parent) {
-		if (n.name === "ListItem") return n.from;
+	const tree = syntaxTree(state);
+	let run: number | null = null;
+	for (let l = lineNo; l >= 1; l--) {
+		const line = state.doc.line(l);
+		const node = tree.resolveInner(line.to, -1);
+		let kind: "item" | "continuation" | null = null;
+		for (let n: typeof node | null = node; n; n = n.parent) {
+			if (n.name === "ListItem") return n.from;
+			if (LIST_LINE_RE.test(n.name)) {
+				kind = NO_BULLET_RE.test(n.name) ? "continuation" : "item";
+				break;
+			}
+		}
+		if (kind === "item") return line.from;
+		if (kind === null) return run;
+		run = line.from;
 	}
-	return null;
+	return run;
 }
 
 /**
@@ -323,7 +364,7 @@ function focusedLines(state: EditorState, cfg: EngineConfig): Set<number> {
 
     if (cfg.granularity === "paragraph") {
       // Expansion stops at the focus unit's edges: blank lines, headings,
-      // fences, quotes — and the borders between list items.
+      // fences, quotes, frontmatter — and the borders between list items.
       let n = headLine;
       while (n > 1 && joinsUnit(state, n - 1, headLine)) out.add(--n);
       n = headLine;
