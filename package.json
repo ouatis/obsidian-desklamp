@@ -1,6 +1,6 @@
 {
 	"name": "obsidian-desklamp",
-	"version": "0.7.4",
+	"version": "0.7.5",
 	"description": "Room lights off, one lamp left on.",
 	"main": "main.js",
 	"scripts": {
