@@ -85,18 +85,20 @@ body.dl-active .cm-editor .dl-dim .table-wrapper {
 	border: 1px solid var(--background-modifier-border);
 	border-radius: var(--dl-panel-radius);
 	display: grid;
-	gap: 12px;
+	gap: 0 12px;
 	grid-template-columns: 40px minmax(0, 1fr);
 	margin-bottom: 16px;
 	padding: 16px;
 }
 
+/* The lamp spans both rows, so the tagline sits under the name, not under the lamp. */
 .dl-settings .dl-settings-lamp {
 	align-items: center;
 	border: 1px solid var(--background-modifier-border);
 	border-radius: var(--dl-control-radius);
 	color: var(--text-muted);
 	display: flex;
+	grid-row: 1 / span 2;
 	height: 40px;
 	justify-content: center;
 	width: 40px;
@@ -123,6 +125,7 @@ body.dl-active .cm-editor .dl-dim .table-wrapper {
 }
 
 .dl-settings .dl-settings-tagline {
+	grid-column: 2;
 	margin: 4px 0 0;
 }
 
