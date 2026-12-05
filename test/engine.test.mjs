@@ -6,9 +6,12 @@
  * Run with:  npm test
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { EditorSelection, EditorState } from "@codemirror/state";
 import { markdown } from "@codemirror/lang-markdown";
+import { defineLanguageFacet, Language, syntaxTree } from "@codemirror/language";
 import { Decoration } from "@codemirror/view";
+import { NodeType, Parser, Tree } from "@lezer/common";
 import {
 	buildForTest,
 	deadSettingKeys,
@@ -808,6 +811,125 @@ t("section: resolves ATX headings beyond Lezer's initial parse frontier", () => 
 		keepHeading: true,
 	});
 	assert.equal(lit.size, 12, "only the 12 lines of the final section should light");
+});
+
+/* ------------------------- Obsidian's own syntax tree ------------------------- */
+/*
+ * Everything above runs Lezer's markdown parser. Obsidian's editor does not:
+ * it wraps each line in a node named after the line's classes
+ * (HyperMD-header_HyperMD-header-2, HyperMD-list-line_…). The fixture is that
+ * tree, recorded in Obsidian 1.16.0 for one note, and OBSIDIAN replays it as
+ * the document language, so these tests see what the plugin sees in the app.
+ * Up to 0.7.4 the engine read only Lezer's names: inside Obsidian every
+ * heading was level 0, section mode lit the whole note, and paragraph mode
+ * ran across list items, quotes and code.
+ */
+
+const RECORDED = JSON.parse(
+	readFileSync(new URL("./fixtures/obsidian-1.16.0-tree.json", import.meta.url), "utf8"),
+);
+const OBSIDIAN_DOC = RECORDED.doc.join("\n");
+
+function replay(recorded) {
+	const types = new Map();
+	const typeOf = (name, top) => {
+		if (!types.has(name)) types.set(name, NodeType.define({ id: types.size + 1, name, top }));
+		return types.get(name);
+	};
+	const build = ([name, from, to, kids], top = false) =>
+		new Tree(
+			typeOf(name, top),
+			kids.map((k) => build(k)),
+			kids.map((k) => k[1] - from),
+			to - from,
+		);
+	const tree = build(recorded.tree, true);
+	class Replay extends Parser {
+		createParse(input) {
+			return { parsedPos: input.length, stoppedAt: null, stopAt() {}, advance: () => tree };
+		}
+	}
+	return new Language(defineLanguageFacet(), new Replay(), [], "obsidian-1.16.0").extension;
+}
+const OBSIDIAN = replay(RECORDED);
+
+function litWith(language, cfg, line) {
+	const s0 = EditorState.create({ doc: OBSIDIAN_DOC, extensions: [language] });
+	const s = EditorState.create({
+		doc: OBSIDIAN_DOC,
+		extensions: [language],
+		selection: EditorSelection.create([at(s0, line)]),
+	});
+	return [...focusedLines(s, cfg)].sort((a, b) => a - b);
+}
+
+const span = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+
+t("obsidian tree: the replay hands the engine Obsidian's node names", () => {
+	const s = EditorState.create({ doc: OBSIDIAN_DOC, extensions: [OBSIDIAN] });
+	const tree = syntaxTree(s);
+	assert.equal(tree.length, s.doc.length);
+	const node = tree.resolveInner(s.doc.line(4).to, -1);
+	assert.equal(node.name, "header_header-1");
+	assert.equal(node.parent?.name, "HyperMD-header_HyperMD-header-1");
+});
+
+t("obsidian tree: section L2 runs from its heading to the next H2", () => {
+	const cfg = { granularity: "section", sectionLevel: 2, keepHeading: true };
+	// Line 29-30 is a Setext H2; the whole note is 39 lines.
+	assert.deepEqual(litWith(OBSIDIAN, cfg, 13), span(9, 28));
+});
+
+t("obsidian tree: section L1 stops at the next H1, section L3 owns its subsection", () => {
+	const l1 = { granularity: "section", sectionLevel: 1, keepHeading: true };
+	const l3 = { granularity: "section", sectionLevel: 3, keepHeading: true };
+	assert.deepEqual(litWith(OBSIDIAN, l1, 13), span(4, 31));
+	assert.deepEqual(litWith(OBSIDIAN, l3, 36), span(35, 39));
+});
+
+t("obsidian tree: paragraph lights one list item with its own continuation", () => {
+	const p = { granularity: "paragraph" };
+	assert.deepEqual(litWith(OBSIDIAN, p, 11), [11, 12]);
+	assert.deepEqual(litWith(OBSIDIAN, p, 12), [11, 12]);
+	assert.deepEqual(litWith(OBSIDIAN, p, 13), [13]);
+	assert.deepEqual(litWith(OBSIDIAN, p, 14), [14]);
+	assert.deepEqual(litWith(OBSIDIAN, p, 16), [15, 16]);
+	assert.deepEqual(litWith(OBSIDIAN, p, 18), [18]);
+});
+
+t("obsidian tree: paragraph stays out of headings, quotes, code and frontmatter", () => {
+	const p = { granularity: "paragraph" };
+	assert.deepEqual(litWith(OBSIDIAN, p, 6), [6, 7]);
+	assert.deepEqual(litWith(OBSIDIAN, p, 36), [36]);
+	assert.deepEqual(litWith(OBSIDIAN, p, 21), [21]);
+	assert.deepEqual(litWith(OBSIDIAN, p, 25), [25]);
+	assert.deepEqual(litWith(OBSIDIAN, p, 2), [2]);
+	assert.deepEqual(litWith(OBSIDIAN, p, 38), [38, 39]);
+});
+
+t("obsidian tree: lights the same lines as Lezer's tree, in every mode", () => {
+	const cfgs = [
+		{ granularity: "line" },
+		{ granularity: "sentence" },
+		{ granularity: "paragraph" },
+		...[1, 2, 3].flatMap((sectionLevel) =>
+			[true, false].map((keepHeading) => ({ granularity: "section", sectionLevel, keepHeading })),
+		),
+	];
+	const lezer = markdown();
+	const diffs = [];
+	// Lines 1-3 are frontmatter, which Lezer's markdown reads as a rule and a
+	// Setext heading, so the comparison starts below it.
+	for (const cfg of cfgs) {
+		for (let line = 4; line <= RECORDED.doc.length; line++) {
+			const a = litWith(OBSIDIAN, cfg, line);
+			const b = litWith(lezer, cfg, line);
+			if (a.join() !== b.join()) {
+				diffs.push(`${JSON.stringify(cfg)} line ${line}: obsidian [${a}], lezer [${b}]`);
+			}
+		}
+	}
+	assert.deepEqual(diffs, []);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);
