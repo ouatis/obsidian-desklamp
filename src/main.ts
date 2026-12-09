@@ -1,22 +1,15 @@
 import {
-  App,
   MarkdownView,
   Notice,
   Plugin,
-  PluginSettingTab,
-  Setting,
-  SettingDefinitionItem,
   TFile,
   addIcon,
   normalizePath,
   setIcon,
 } from "obsidian";
 import {
-  DEFAULT_CONFIG,
-  DEFAULT_SCOPE,
   EngineConfig,
   Granularity,
-  ScopeRules,
   applyConfigTo,
   deadSettingKeys,
   focusExtension,
@@ -24,7 +17,8 @@ import {
   pathlessLeafInScope,
   readFocusOverride,
 } from "./engine";
-import { DEFAULT_LANG, LANGUAGES, type Lang, dict } from "./strings";
+import { dict } from "./strings";
+import { DEFAULTS, JingyidianSettingTab, type JingyidianSettings } from "./settings";
 
 /*
  * Phosphor "lamp" — MIT, (c) 2015-present Phosphor
@@ -39,22 +33,6 @@ const LAMP_OFF = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" 
 /* Phosphor "lamp-fill" */
 const LAMP_ON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M246.68,156.4A8,8,0,0,1,240,160H208v32a8,8,0,0,1-16,0V160H136v48h24a8,8,0,0,1,0,16H96a8,8,0,0,1,0-16h24V160H16a8,8,0,0,1-7.35-11.15l48-112A8,8,0,0,1,64,32H192a8,8,0,0,1,7.35,4.85l48,112A8,8,0,0,1,246.68,156.4Z"/></svg>`;
 
-interface JingyidianSettings extends EngineConfig, ScopeRules {
-  showStatusBar: boolean;
-  statusText: string;
-  /** UI language, remembered in the vault. */
-  lang: Lang;
-  /** Set once the one-time settings hand-off has happened. */
-  migratedFromStille?: boolean;
-}
-
-const DEFAULTS: JingyidianSettings = {
-  ...DEFAULT_CONFIG,
-  ...DEFAULT_SCOPE,
-  showStatusBar: true,
-  statusText: dict(DEFAULT_LANG).pluginName,
-  lang: DEFAULT_LANG,
-};
 
 /** Status-bar labels from before the UI moved to English. */
 const LEGACY_STATUS_LABELS = new Set(["静一点", "小台灯"]);
@@ -601,279 +579,4 @@ export default class JingyidianPlugin extends Plugin {
 function clamp01(n: number): number {
   if (!Number.isFinite(n)) return DEFAULTS.dimOpacity;
   return Math.min(1, Math.max(0, n));
-}
-
-/* ----------------------------- settings tab ----------------------------- */
-
-class JingyidianSettingTab extends PluginSettingTab {
-  constructor(
-    app: App,
-    private plugin: JingyidianPlugin,
-  ) {
-    super(app, plugin);
-  }
-
-  private async set(p: Partial<JingyidianSettings>) {
-    Object.assign(this.plugin.settings, p);
-    await this.plugin.save();
-    this.update();
-  }
-
-  getControlValue(key: string): unknown {
-    if (key === "onlyPaths" || key === "exceptPaths") {
-      return this.plugin.settings[key].join(NL);
-    }
-    return super.getControlValue(key);
-  }
-
-  async setControlValue(key: string, value: unknown): Promise<void> {
-    if (key === "onlyPaths" || key === "exceptPaths") {
-      await this.set({ [key]: splitLines(String(value)) });
-      return;
-    }
-    if (key === "frontmatterKey") {
-      await this.set({ frontmatterKey: String(value).trim() });
-      return;
-    }
-    await this.set({ [key]: value });
-  }
-
-  getSettingDefinitions(): SettingDefinitionItem[] {
-    const t = this.plugin.t;
-    const s = this.plugin.settings;
-    const sectionScope = () => s.granularity === "section";
-
-    return [
-      {
-        type: "group",
-        cls: "dl-settings",
-        items: [
-          {
-            name: t.pluginName,
-            searchable: false,
-            render: (setting) => {
-              setting.infoEl.empty();
-              const header = setting.infoEl.createDiv("dl-settings-header");
-              const lamp = header.createDiv("dl-settings-lamp");
-              lamp.setAttribute("aria-hidden", "true");
-              lamp.toggleClass("is-on", s.enabled);
-              setIcon(lamp, s.enabled ? "dl-lamp-on" : "dl-lamp-off");
-              const heading = header.createDiv("dl-settings-heading");
-              new Setting(heading).setName(t.pluginName).setHeading();
-              header.createEl("p", {
-                text: t.tagline,
-                cls: "setting-item-description dl-settings-tagline",
-              });
-            },
-          },
-          {
-            name: t.languageName,
-            desc: t.languageDesc,
-            control: {
-              type: "dropdown",
-              key: "lang",
-              options: Object.fromEntries(
-                LANGUAGES.map((l) => [l.id, l.flag + "  " + l.label]),
-              ),
-              defaultValue: DEFAULT_LANG,
-            },
-          },
-          {
-            name: t.toggleName,
-            desc: t.toggleDesc,
-            control: {
-              type: "toggle",
-              key: "enabled",
-              defaultValue: DEFAULTS.enabled,
-            },
-          },
-          {
-            name: t.granularityName,
-            desc: t.granularityDesc,
-            control: {
-              type: "dropdown",
-              key: "granularity",
-              options: {
-                line: t.gLine,
-                sentence: t.gSentence,
-                paragraph: t.gParagraph,
-                section: t.gSection,
-              },
-              defaultValue: DEFAULTS.granularity,
-            },
-          },
-          {
-            name: t.opacityName,
-            desc: t.opacityDesc,
-            control: {
-              type: "slider",
-              key: "dimOpacity",
-              min: 0,
-              max: 1,
-              step: 0.05,
-              defaultValue: DEFAULTS.dimOpacity,
-              displayFormat: (v) => Math.round(v * 100) + "%",
-            },
-          },
-          {
-            name: t.sectionLevelName,
-            desc: t.sectionLevelDesc,
-            visible: sectionScope,
-            control: {
-              type: "slider",
-              key: "sectionLevel",
-              min: 1,
-              max: 6,
-              step: 1,
-              defaultValue: DEFAULTS.sectionLevel,
-            },
-          },
-          {
-            name: t.keepHeadingName,
-            desc: t.keepHeadingDesc,
-            visible: sectionScope,
-            control: {
-              type: "toggle",
-              key: "keepHeading",
-              defaultValue: DEFAULTS.keepHeading,
-            },
-          },
-          {
-            name: t.exemptRichName,
-            desc: t.exemptRichDesc,
-            control: {
-              type: "toggle",
-              key: "exemptRich",
-              defaultValue: DEFAULTS.exemptRich,
-            },
-          },
-          {
-            name: t.exemptImagesName,
-            desc: t.exemptImagesDesc,
-            control: {
-              type: "toggle",
-              key: "exemptImages",
-              defaultValue: DEFAULTS.exemptImages,
-            },
-          },
-          {
-            name: t.exemptCodeName,
-            desc: t.exemptCodeDesc,
-            control: {
-              type: "toggle",
-              key: "exemptCode",
-              defaultValue: DEFAULTS.exemptCode,
-            },
-          },
-          {
-            name: t.exemptCalloutsName,
-            desc: t.exemptCalloutsDesc,
-            control: {
-              type: "toggle",
-              key: "exemptCallouts",
-              defaultValue: DEFAULTS.exemptCallouts,
-            },
-          },
-          {
-            name: t.exemptPropertiesName,
-            desc: t.exemptPropertiesDesc,
-            control: {
-              type: "toggle",
-              key: "exemptProperties",
-              defaultValue: DEFAULTS.exemptProperties,
-            },
-          },
-          {
-            name: t.transitionName,
-            desc: t.transitionDesc,
-            control: {
-              type: "slider",
-              key: "transitionMs",
-              min: 0,
-              max: 500,
-              step: 10,
-              defaultValue: DEFAULTS.transitionMs,
-              displayFormat: (v) => v + " ms",
-            },
-          },
-          {
-            name: t.dimTitleName,
-            desc: t.dimTitleDesc,
-            control: {
-              type: "toggle",
-              key: "dimTitle",
-              defaultValue: DEFAULTS.dimTitle,
-            },
-          },
-          {
-            name: t.sectionScope,
-            searchable: false,
-            render: (setting) => {
-              setting.setName(t.sectionScope).setHeading();
-            },
-          },
-          {
-            name: t.onlyPathsName,
-            desc: t.onlyPathsDesc,
-            control: {
-              type: "textarea",
-              key: "onlyPaths",
-              defaultValue: DEFAULTS.onlyPaths.join("\n"),
-            },
-          },
-          {
-            name: t.exceptPathsName,
-            desc: t.exceptPathsDesc,
-            control: {
-              type: "textarea",
-              key: "exceptPaths",
-              defaultValue: DEFAULTS.exceptPaths.join("\n"),
-            },
-          },
-          {
-            name: t.frontmatterKeyName,
-            desc: t.frontmatterKeyDesc,
-            control: {
-              type: "text",
-              key: "frontmatterKey",
-              placeholder: "Focus",
-              defaultValue: DEFAULTS.frontmatterKey,
-            },
-          },
-          {
-            name: t.sectionStatusBar,
-            searchable: false,
-            render: (setting) => {
-              setting.setName(t.sectionStatusBar).setHeading();
-            },
-          },
-          {
-            name: t.showStatusBar,
-            control: {
-              type: "toggle",
-              key: "showStatusBar",
-              defaultValue: DEFAULTS.showStatusBar,
-            },
-          },
-          {
-            name: t.statusTextName,
-            control: {
-              type: "text",
-              key: "statusText",
-              defaultValue: DEFAULTS.statusText,
-            },
-          },
-        ],
-      },
-    ];
-  }
-}
-
-const NL = "\n";
-
-function splitLines(v: string): string[] {
-  return v
-    .split(/\r?\n/)
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
 }

@@ -22,6 +22,7 @@ release 作业——**verify 不过,发版不启动**。别绕过它。
 
 - `src/engine.ts` —— 调暗逻辑本体(纯函数,`test/engine.test.mjs` 单测)。
 - `src/main.ts` —— Obsidian 接线(编辑器装饰、ribbon、设置)。
+- `src/settings.ts` —— 设置类型、默认值与设置页（`JingyidianSettingTab`）。
 - `src/strings.ts` —— 多语言 UI 字符串。
 - `test/bundle.smoke.cjs` —— 直接加载根目录构建产物 `main.js` 做冒烟（亦可通过 `JY_VAULT` / `JY_BUNDLE` 指向外部副本；`scripts/install-vault.mjs` 负责显式把插件装进本地 vault）。
 - `manifest.json` —— id `desklamp`;`isDesktopOnly: false`。
