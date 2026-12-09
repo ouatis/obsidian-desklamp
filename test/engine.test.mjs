@@ -336,21 +336,9 @@ t("an enabled config produces one decoration per unfocused line", () => {
 	assert.equal(set.size, 2, `expected 2 dimmed lines, got ${set.size}`);
 });
 
-t("rich lines: an escaped dollar is prose, not math", () => {
-	// "\$5 and \$10" has no unescaped $...$ pair, so the line must stay
-	// dimmable; the old regex saw "$5 and $" and exempted it.
-	const doc = "intro\nprice is \\$5 and \\$10 today";
-	const s = EditorState.create({ doc, extensions: [markdown()] });
-	const set = buildForTest(
-		s,
-		{ enabled: true, granularity: "line", exemptRich: true },
-		[{ from: 0, to: s.doc.length }],
-	);
-	// Caret rests on line 1, so line 2 dims — unless wrongly exempted.
-	assert.equal(set.size, 1, "escaped dollars must not exempt the line");
-});
-
-t("rich lines: real inline math still stays lit", () => {
+t("rich lines: inline math dims with its prose paragraph", () => {
+	// A paragraph in Markdown is one line; exempting inline $...$ would leave
+	// whole prose paragraphs lit in math-heavy notes.
 	const doc = "intro\nthe value $x^2$ matters";
 	const s = EditorState.create({ doc, extensions: [markdown()] });
 	const set = buildForTest(
@@ -358,7 +346,23 @@ t("rich lines: real inline math still stays lit", () => {
 		{ enabled: true, granularity: "line", exemptRich: true },
 		[{ from: 0, to: s.doc.length }],
 	);
-	assert.equal(set.size, 0, "inline math must keep its exemption");
+	assert.equal(set.size, 1, "inline math line should dim like ordinary prose");
+});
+
+t("rich lines: display math, embeds and tables stay lit", () => {
+	const doc = [
+		"intro",
+		"$$x^2 + y^2 = z^2$$",
+		"![[diagram.png]]",
+		"| a | b |",
+	].join("\n");
+	const s = EditorState.create({ doc, extensions: [markdown()] });
+	const set = buildForTest(
+		s,
+		{ enabled: true, granularity: "line", exemptRich: true },
+		[{ from: 0, to: s.doc.length }],
+	);
+	assert.equal(set.size, 0, "block rich lines must keep their exemption");
 });
 
 t("defaults: a fresh install starts with the lamp on", () => {

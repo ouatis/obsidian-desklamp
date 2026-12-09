@@ -228,9 +228,9 @@ function isExemptLine(
     if (/^\s*!?\[\[[^\]]+\]\]\s*$/.test(text)) return true; // embeds
     if (/^\s*\$\$/.test(text)) return true; // display math
     if (/^\s*\|.*\|\s*$/.test(text)) return true; // table row
-    // Inline math. Avoid lookbehind (iOS < 16.4) while still letting "\$5 and \$10"
-    // stay ordinary prose and "\\$x$" (escaped backslash + math) match.
-    if (/(?:^|[^\\])(?:\\\\)*\$[^$\n]+\$/.test(text)) return true; // inline math
+    // Inline math ($...$) is intentionally not exempted: in Markdown a whole
+    // paragraph is one line, so exempting inline variables lights up entire
+    // prose paragraphs and creates a patchy bright/dim rhythm in math notes.
   }
 
   if (cfg.exemptImages && IMAGE_RE.test(text)) return true;
