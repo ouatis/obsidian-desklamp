@@ -34,8 +34,16 @@ export interface EngineConfig {
   sectionLevel: number;
   /** Keep the heading governing the caret lit along with its body. */
   keepHeading: boolean;
-  /** Never dim a line that renders an embed, image, math or a table. */
+  /** Never dim a line that renders an embed, math or a table. */
   exemptRich: boolean;
+  /** Never dim a line whose only content is a Markdown image. */
+  exemptImages: boolean;
+  /** Never dim any line inside a fenced or indented code block. */
+  exemptCode: boolean;
+  /** Never dim blockquote / callout lines. */
+  exemptCallouts: boolean;
+  /** Never dim the note's frontmatter (Properties) block. */
+  exemptProperties: boolean;
   /** Animate opacity changes (ms; 0 = off). */
   transitionMs: number;
   /** Dim the file name / tab title as well. */
@@ -43,12 +51,16 @@ export interface EngineConfig {
 }
 
 export const DEFAULT_CONFIG: EngineConfig = {
-  enabled: false,
+  enabled: true,
   granularity: "paragraph",
   dimOpacity: 0.3,
   sectionLevel: 2,
   keepHeading: true,
   exemptRich: true,
+  exemptImages: true,
+  exemptCode: true,
+  exemptCallouts: false,
+  exemptProperties: true,
   transitionMs: 140,
   dimTitle: true,
 };
@@ -179,15 +191,69 @@ function joinsUnit(
 	return listItemIdentity(state, lineNo) === listItemIdentity(state, anchor);
 }
 
-/** Lines whose content should never be dimmed (embeds, math, tables). */
-function isRichLine(state: EditorState, lineNo: number): boolean {
+/** A Markdown image: inline `![alt](src)`, reference `![alt][id]`, or wikilink `![[file]]`. */
+const IMAGE_RE = /!\[[^\]]*\]\([^)\n]*\)|!\[[^\]]*\]\[[^\]]*\]|!\[\[[^\]]+\]\]/;
+/** Code blocks as named by Lezer and by Obsidian's editor. */
+const CODE_NODE_RE =
+  /^(?:FencedCode|CodeBlock)$|(?:^|_)HyperMD-codeblock(?:_|$)/;
+/** Blockquotes and callouts as named by Lezer and by Obsidian's editor. */
+const QUOTE_NODE_RE = /^Blockquote$|(?:^|_)HyperMD-quote(?:_|$)/;
+
+/**
+ * Last line of the frontmatter block, or 0 when the note has none.
+ *
+ * Obsidian's tree names the block, but Lezer's parser (used by the tests and
+ * by the plain editor) does not parse frontmatter at all, so this reads the
+ * delimiters from the text: `---` on line 1 closed by `---` or `...`.
+ */
+function frontmatterEndLine(state: EditorState): number {
+  if (state.doc.lines < 2) return 0;
+  if (!/^---\s*$/.test(state.doc.line(1).text)) return 0;
+  for (let n = 2; n <= state.doc.lines; n++) {
+    if (/^(?:---|\.\.\.)\s*$/.test(state.doc.line(n).text)) return n;
+  }
+  return 0;
+}
+
+/** Lines whose content should never be dimmed, per the enabled exemptions. */
+function isExemptLine(
+  state: EditorState,
+  lineNo: number,
+  cfg: EngineConfig,
+  frontmatterEnd: number,
+): boolean {
   const text = state.doc.line(lineNo).text;
-  if (/^\s*!?\[\[[^\]]+\]\]\s*$/.test(text)) return true; // embeds
-  if (/^\s*\$\$/.test(text)) return true; // display math
-  if (/^\s*\|.*\|\s*$/.test(text)) return true; // table row
-  // Inline math. Avoid lookbehind (iOS < 16.4) while still letting "\$5 and \$10"
-  // stay ordinary prose and "\\$x$" (escaped backslash + math) match.
-  if (/(?:^|[^\\])(?:\\\\)*\$[^$\n]+\$/.test(text)) return true; // inline math
+
+  if (cfg.exemptRich) {
+    if (/^\s*!?\[\[[^\]]+\]\]\s*$/.test(text)) return true; // embeds
+    if (/^\s*\$\$/.test(text)) return true; // display math
+    if (/^\s*\|.*\|\s*$/.test(text)) return true; // table row
+    // Inline math. Avoid lookbehind (iOS < 16.4) while still letting "\$5 and \$10"
+    // stay ordinary prose and "\\$x$" (escaped backslash + math) match.
+    if (/(?:^|[^\\])(?:\\\\)*\$[^$\n]+\$/.test(text)) return true; // inline math
+  }
+
+  if (cfg.exemptImages && IMAGE_RE.test(text)) return true;
+  if (cfg.exemptProperties && frontmatterEnd > 0 && lineNo <= frontmatterEnd) {
+    return true;
+  }
+
+  if (cfg.exemptCode || cfg.exemptCallouts) {
+    const line = state.doc.line(lineNo);
+    const tree = syntaxTree(state);
+    if (line.to <= tree.length) {
+      // Resolve at the line's start, not its end: the Lezer tree carries the
+      // block *past* this line's end (an LF also ends a paragraph here), so
+      // resolving at line.to lands in the next block and the blockquote or
+      // fence that actually owns this line is never seen.
+      const inner = tree.resolveInner(line.from, 1);
+      for (let n: typeof inner | null = inner; n; n = n.parent) {
+        if (cfg.exemptCode && CODE_NODE_RE.test(n.name)) return true;
+        if (cfg.exemptCallouts && QUOTE_NODE_RE.test(n.name)) return true;
+      }
+    }
+  }
+
   return false;
 }
 
@@ -428,6 +494,7 @@ function build(
   const lit = focusedLines(state, cfg);
   const builder = new RangeSetBuilder<Decoration>();
   const total = state.doc.lines;
+  const frontmatterEnd = frontmatterEndLine(state);
 
   // Decoration.line ranges must ascend and never repeat a line. A single
   // long line can straddle two visible ranges, so we dedupe as we go.
@@ -439,7 +506,7 @@ function build(
       if (n === lastLine) continue;
       lastLine = n;
       if (lit.has(n)) continue;
-      if (cfg.exemptRich && isRichLine(state, n)) continue;
+      if (isExemptLine(state, n, cfg, frontmatterEnd)) continue;
       const line = state.doc.line(n);
       if (line.length === 0) continue; // trailing newline: no glyphs
       builder.add(line.from, line.from, dimmedLine);

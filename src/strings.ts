@@ -56,6 +56,19 @@ const en = {
   exemptRichName: "Never dim: embeds, math, tables",
   exemptRichDesc: "Lines holding an embed, formula or table stay legible.",
 
+  exemptImagesName: "Never dim: images",
+  exemptImagesDesc: "Lines that show an image stay legible.",
+
+  exemptCodeName: "Never dim: code blocks",
+  exemptCodeDesc: "Every line of a fenced or indented code block stays legible.",
+
+  exemptCalloutsName: "Never dim: quotes and callouts",
+  exemptCalloutsDesc: "Blockquotes and callout blocks stay legible.",
+
+  exemptPropertiesName: "Never dim: properties",
+  exemptPropertiesDesc:
+    "The frontmatter (Properties) block at the top of a note stays legible.",
+
   transitionName: "Transition (ms)",
   transitionDesc: "0 disables the fade.",
 
@@ -89,6 +102,8 @@ const en = {
 
   noticeMigrated:
     "Desk Lamp: kept the opacity from your previous focus plugin. Change it in settings.",
+  noticeFirstRun:
+    "Desk Lamp is on: everything except the part you are writing is dimmed. Click the lamp in the ribbon or status bar to switch it off. Change what stays lit in Settings → Desk Lamp.",
   ribbonOn: "Desk Lamp: on — click to switch off",
   ribbonOff: "Desk Lamp: off — click to switch on",
 
@@ -145,6 +160,18 @@ const zh: Dict = {
   exemptRichName: "始终清晰：嵌入 / 公式 / 表格",
   exemptRichDesc: "含嵌入块、公式或表格的行不会被变暗。",
 
+  exemptImagesName: "始终清晰：图片",
+  exemptImagesDesc: "显示图片的行不会被变暗。",
+
+  exemptCodeName: "始终清晰：代码块",
+  exemptCodeDesc: "围栏代码块和缩进代码块中的所有行都保持清晰。",
+
+  exemptCalloutsName: "始终清晰：引用块 / Callout",
+  exemptCalloutsDesc: "引用块和 Callout 块不会被变暗。",
+
+  exemptPropertiesName: "始终清晰：属性区",
+  exemptPropertiesDesc: "笔记顶部的 frontmatter（属性）区不会被变暗。",
+
   transitionName: "过渡时长（毫秒）",
   transitionDesc: "0 表示不做淡入淡出。",
 
@@ -176,6 +203,8 @@ const zh: Dict = {
   statusClickHint: "点击切换聚焦粒度",
 
   noticeMigrated: "Desk Lamp：已沿用你原来使用的透明度设置，可在设置中调整。",
+  noticeFirstRun:
+    "Desk Lamp 已默认开启：除你正在书写的部分外，其余文字会被调暗。点击侧边栏或状态栏的台灯图标即可关闭；可在「设置 → Desk Lamp」中调整聚焦粒度与始终清晰的内容。",
   ribbonOn: "Desk Lamp：已开启，点击关闭",
   ribbonOff: "Desk Lamp：已关闭，点击开启",
 
@@ -230,6 +259,18 @@ const ja: Dict = {
   exemptRichName: "暗くしない：埋め込み / 数式 / 表",
   exemptRichDesc: "埋め込み・数式・表を含む行は読みやすく保ちます。",
 
+  exemptImagesName: "暗くしない：画像",
+  exemptImagesDesc: "画像を表示する行は暗くしません。",
+
+  exemptCodeName: "暗くしない：コードブロック",
+  exemptCodeDesc: "フェンス付き・インデント付きコードブロックの全行を読みやすく保ちます。",
+
+  exemptCalloutsName: "暗くしない：引用 / Callout",
+  exemptCalloutsDesc: "引用ブロックと Callout ブロックは暗くしません。",
+
+  exemptPropertiesName: "暗くしない：プロパティ",
+  exemptPropertiesDesc: "ノート先頭の frontmatter（プロパティ）領域は暗くしません。",
+
   transitionName: "遷移時間（ミリ秒）",
   transitionDesc: "0 でフェードなし。",
 
@@ -263,6 +304,8 @@ const ja: Dict = {
 
   noticeMigrated:
     "Desk Lamp：以前のフォーカスプラグインの不透明度を引き継ぎました。設定で変更できます。",
+  noticeFirstRun:
+    "Desk Lamp はオンです。カーソル以外の行は暗くなります。リボンまたはステータスバーのランプをクリックするとオフになります。設定 → Desk Lamp で粒度と暗くしない内容を変更できます。",
   ribbonOn: "Desk Lamp：オン（クリックでオフ）",
   ribbonOff: "Desk Lamp：オフ（クリックでオン）",
 

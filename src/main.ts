@@ -73,6 +73,8 @@ export default class JingyidianPlugin extends Plugin {
   private syncTimer: number | null = null;
   private retryTimer: number | null = null;
   private retryCount = 0;
+  /** True when this vault had no Desk Lamp data yet; drives the first-run hint. */
+  private freshInstall = false;
 
   async onload() {
     await this.loadSettings();
@@ -129,7 +131,19 @@ export default class JingyidianPlugin extends Plugin {
     );
 
     // Re-apply config to every open editor now and on any leaf change.
-    this.app.workspace.onLayoutReady(() => this.syncAllEditors());
+    this.app.workspace.onLayoutReady(() => {
+      this.syncAllEditors();
+      if (this.freshInstall) {
+        this.freshInstall = false;
+        // Wait for the workspace to settle so the notice is not buried
+        // under Obsidian's own startup messages.
+        const timer = window.setTimeout(
+          () => new Notice(this.t.noticeFirstRun, 12000),
+          1200,
+        );
+        this.register(() => window.clearTimeout(timer));
+      }
+    });
 
     this.renderStatusBar();
     this.syncAllEditors();
@@ -174,6 +188,9 @@ export default class JingyidianPlugin extends Plugin {
 
   private async loadSettings() {
     const data = (await this.loadData()) as Partial<JingyidianSettings> | null;
+    // No data.json at all means Desk Lamp has never run in this vault. Do
+    // not use an empty object as the test: older builds always wrote one.
+    this.freshInstall = data === null;
     this.settings = Object.assign({}, DEFAULTS, data ?? {});
     this.settings.dimOpacity = clamp01(this.settings.dimOpacity);
     this.settings.transitionMs = Math.max(0, this.settings.transitionMs || 0);
@@ -319,6 +336,10 @@ export default class JingyidianPlugin extends Plugin {
       sectionLevel: Math.min(6, Math.max(1, this.settings.sectionLevel)),
       keepHeading: this.settings.keepHeading,
       exemptRich: this.settings.exemptRich,
+      exemptImages: this.settings.exemptImages,
+      exemptCode: this.settings.exemptCode,
+      exemptCallouts: this.settings.exemptCallouts,
+      exemptProperties: this.settings.exemptProperties,
       transitionMs: Math.max(0, this.settings.transitionMs),
       dimTitle: this.settings.dimTitle,
     };
@@ -724,6 +745,42 @@ class JingyidianSettingTab extends PluginSettingTab {
               type: "toggle",
               key: "exemptRich",
               defaultValue: DEFAULTS.exemptRich,
+            },
+          },
+          {
+            name: t.exemptImagesName,
+            desc: t.exemptImagesDesc,
+            control: {
+              type: "toggle",
+              key: "exemptImages",
+              defaultValue: DEFAULTS.exemptImages,
+            },
+          },
+          {
+            name: t.exemptCodeName,
+            desc: t.exemptCodeDesc,
+            control: {
+              type: "toggle",
+              key: "exemptCode",
+              defaultValue: DEFAULTS.exemptCode,
+            },
+          },
+          {
+            name: t.exemptCalloutsName,
+            desc: t.exemptCalloutsDesc,
+            control: {
+              type: "toggle",
+              key: "exemptCallouts",
+              defaultValue: DEFAULTS.exemptCallouts,
+            },
+          },
+          {
+            name: t.exemptPropertiesName,
+            desc: t.exemptPropertiesDesc,
+            control: {
+              type: "toggle",
+              key: "exemptProperties",
+              defaultValue: DEFAULTS.exemptProperties,
             },
           },
           {

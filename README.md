@@ -26,8 +26,11 @@ or section you are working on.
 
 The rest of the note falls back at an opacity you set. Granularity can be
 pinned per note through frontmatter, scoped to folders, and lines holding an
-embed, a formula, or a table always stay lit. The on/off state is remembered
-across restarts, and the ribbon icon shows it.
+embed, a formula, or a table always stay lit — images, code blocks, and the
+Properties block can stay lit too, each switchable in settings. The lamp
+turns itself on the first time you enable the plugin, so you see the effect
+immediately; the on/off state is then remembered across restarts, and the
+ribbon icon shows it.
 
 Quiet panels, thin rules and small transitions share a visual rhythm with
 Scriptorium, Skill Switchboard and Collate. The interface still follows your
@@ -65,7 +68,9 @@ them in `<vault>/.obsidian/plugins/desklamp/`, then enable it under
   `focus: section` pins its granularity without touching anything else.
   Chinese granularity names work too: `行` / `句` / `段落` / `小节`
 - **Scope rules** — limit to certain folders, exclude others
-- **Never dims** lines holding an embed, a formula or a table
+- **Never dims** lines holding an embed, a formula or a table — and, by
+  default, image lines, code blocks and the Properties block too; quotes
+  and callouts can join them in settings
 - **Multi-caret** — every caret computes its own lit range
 - **Opacity slider** 0–1, and a 0–500 ms transition that respects
   `prefers-reduced-motion`

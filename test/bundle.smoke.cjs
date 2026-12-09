@@ -307,10 +307,7 @@ t("status styling belongs only to Desk Lamp's own item", () => {
     };
   };
   plugin.renderStatusBar();
-  assert.equal(addCount, 0, "status bar stays hidden while the lamp is off");
-  plugin.settings.enabled = true;
-  plugin.renderStatusBar();
-  assert.equal(addCount, 1);
+  assert.equal(addCount, 1, "the status bar shows on a fresh install, since the lamp starts on");
   assert.deepEqual(classes, ["dl-status-bar"]);
   assert.deepEqual(texts, ["Desk Lamp · paragraph"]);
   plugin.settings.enabled = false;

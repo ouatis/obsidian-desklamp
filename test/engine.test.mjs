@@ -14,6 +14,7 @@ import { Decoration } from "@codemirror/view";
 import { NodeType, Parser, Tree } from "@lezer/common";
 import {
 	buildForTest,
+	DEFAULT_CONFIG,
 	deadSettingKeys,
 	focusedLinesForTest as focusedLines,
 	focusEngineSpec,
@@ -358,6 +359,105 @@ t("rich lines: real inline math still stays lit", () => {
 		[{ from: 0, to: s.doc.length }],
 	);
 	assert.equal(set.size, 0, "inline math must keep its exemption");
+});
+
+t("defaults: a fresh install starts with the lamp on", () => {
+	assert.equal(DEFAULT_CONFIG.enabled, true);
+	assert.equal(DEFAULT_CONFIG.exemptImages, true);
+	assert.equal(DEFAULT_CONFIG.exemptCode, true);
+	assert.equal(DEFAULT_CONFIG.exemptProperties, true);
+});
+
+t("images: a Markdown image line can be exempted from dimming", () => {
+	const doc = "intro\n![alt](photo.png)\noutro";
+	const s0 = EditorState.create({ doc, extensions: [markdown()] });
+	const s = EditorState.create({
+		doc,
+		extensions: [markdown()],
+		selection: EditorSelection.create([at(s0, 1)]),
+	});
+	const on = buildForTest(
+		s,
+		{ enabled: true, granularity: "line", exemptImages: true },
+		[{ from: 0, to: s.doc.length }],
+	);
+	// Line 2 is the image; only line 3 still dims.
+	assert.equal(on.size, 1, "the image line must stay lit");
+	const off = buildForTest(
+		s,
+		{ enabled: true, granularity: "line", exemptImages: false },
+		[{ from: 0, to: s.doc.length }],
+	);
+	assert.equal(off.size, 2, "turning the exemption off must dim it again");
+});
+
+t("code: every line of a fenced block can be exempted", () => {
+	const doc = "intro\n```js\nconst x = 1;\n```\noutro";
+	const s0 = EditorState.create({ doc, extensions: [markdown()] });
+	const s = EditorState.create({
+		doc,
+		extensions: [markdown()],
+		selection: EditorSelection.create([at(s0, 1)]),
+	});
+	const on = buildForTest(
+		s,
+		{ enabled: true, granularity: "line", exemptCode: true },
+		[{ from: 0, to: s.doc.length }],
+	);
+	// Lines 2-4 are the fence; only line 5 dims.
+	assert.equal(on.size, 1, "the whole fence must stay lit");
+	const off = buildForTest(
+		s,
+		{ enabled: true, granularity: "line", exemptCode: false },
+		[{ from: 0, to: s.doc.length }],
+	);
+	assert.equal(off.size, 4, "turning the exemption off must dim the fence");
+});
+
+t("quotes: a blockquote line can be exempted", () => {
+	const doc = "intro\n> quoted line\noutro";
+	const s0 = EditorState.create({ doc, extensions: [markdown()] });
+	const s = EditorState.create({
+		doc,
+		extensions: [markdown()],
+		selection: EditorSelection.create([at(s0, 1)]),
+	});
+	const on = buildForTest(
+		s,
+		{ enabled: true, granularity: "line", exemptCallouts: true },
+		[{ from: 0, to: s.doc.length }],
+	);
+	// The caret rests on line 1, so lines 2 and 3 would dim — unless the
+	// quote is exempted. Both must stay lit.
+	assert.equal(on.size, 0, "the quote line must stay lit");
+	const off = buildForTest(
+		s,
+		{ enabled: true, granularity: "line", exemptCallouts: false },
+		[{ from: 0, to: s.doc.length }],
+	);
+	assert.equal(off.size, 2, "turning the exemption off must dim it again");
+});
+
+t("properties: the frontmatter block can be exempted", () => {
+	const doc = "---\ntitle: x\ntags: [a]\n---\nbody";
+	const s0 = EditorState.create({ doc, extensions: [markdown()] });
+	const s = EditorState.create({
+		doc,
+		extensions: [markdown()],
+		selection: EditorSelection.create([at(s0, 5)]),
+	});
+	const on = buildForTest(
+		s,
+		{ enabled: true, granularity: "line", exemptProperties: true },
+		[{ from: 0, to: s.doc.length }],
+	);
+	assert.equal(on.size, 0, "frontmatter must stay lit above the body");
+	const off = buildForTest(
+		s,
+		{ enabled: true, granularity: "line", exemptProperties: false },
+		[{ from: 0, to: s.doc.length }],
+	);
+	assert.equal(off.size, 4, "turning the exemption off must dim the block");
 });
 
 /* ----------------------------- sentence ----------------------------- */
