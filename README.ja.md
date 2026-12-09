@@ -92,6 +92,10 @@ npm ci && npm run verify
 
 この日本語 README は機械翻訳を整えたものです。母語話者による修正を歓迎します。
 
+## ライセンス
+
+[MIT](LICENSE)。サードパーティ表記は [NOTICE.md](NOTICE.md) を参照してください。
+
 ## その他のプロジェクト
 
 [Scriptorium](https://github.com/ouatis/obsidian-scriptorium)（長文読書・執筆向け Obsidian テーマ） · [Collate](https://github.com/ouatis/obsidian-bigao)（Obsidian 並列比較・差分ハイライトプラグイン） · [Faircopy](https://github.com/ouatis/obsidian-qinggao)（Obsidian CJK Markdown 整形・入力プラグイン） · [Skill Switchboard](https://github.com/ouatis/obsidian-skill-switchboard)（Agent Skills 同期・配布プラグイン） · [SIGIL](https://github.com/ouatis/hugo-theme-sigil)（ミニマルな Hugo ブログテーマ） · [プロジェクト一覧](https://ouatis.com/ja/projects/)

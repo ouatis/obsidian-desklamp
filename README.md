@@ -19,101 +19,49 @@ _Room lights off, one lamp left on._
 
 ![Desk Lamp: paper, light and focus. Concept illustration, not a plugin screenshot.](img/cover.svg)
 
-An Obsidian plugin that dims everything except the line, sentence, paragraph,
-or section you are working on.
+An Obsidian plugin that dims everything except the line, sentence, paragraph, or section you are working on.
 
 ![Desk Lamp: a long checklist with the item under the caret lit and every other line dimmed. Real screenshot.](img/screenshot-list-focus.png)
 
-The rest of the note falls back at an opacity you set. Granularity can be
-pinned per note through frontmatter, scoped to folders, and lines holding an
-embed, a formula, or a table always stay lit — images, code blocks, and the
-Properties block can stay lit too, each switchable in settings. The lamp
-turns itself on the first time you enable the plugin, so you see the effect
-immediately; the on/off state is then remembered across restarts, and the
-ribbon icon shows it.
+The rest of the note falls back at an opacity you set. Granularity can be pinned per note through frontmatter, scoped to folders, and lines holding an embed, formula, or table always stay lit (images, code blocks, and Properties are toggleable). The lamp turns on when first enabled, remembers its state across restarts, and mirrors it in the ribbon icon.
 
-Quiet panels, thin rules and small transitions share a visual rhythm with
-Scriptorium, Skill Switchboard and Collate. The interface still follows your
-Obsidian theme's fonts and colors; no sibling product is required. English is
-the default, with Chinese and Japanese available in settings.
+Quiet panels, thin rules, and small transitions share a visual rhythm with Scriptorium, Faircopy, Skill Switchboard, and Collate. Colors and fonts follow your Obsidian theme; English, Chinese, and Japanese are available in settings.
 
 > [!NOTE]
-> Reading view is deliberately not supported. There is no caret there, so the
-> focus has to be guessed from where you last were, and dimming most of a
-> document while you are reading it makes the document harder to read. The
-> feature was built, tried, and removed.
+> Reading view is deliberately not supported: there is no caret there, and dimming most of a document while reading makes it harder to read.
 
 ## Install
 
-Requires Obsidian 1.13.0 or newer.
+Requires Obsidian 1.13.0 or newer. Install from **Settings → Community plugins → Browse** (search **Desk Lamp**), or [open it directly in Obsidian](obsidian://show-plugin?id=desklamp).
 
-**From Obsidian:** enable community plugins, then open
-**Settings → Community plugins → Browse** and search for **Desk Lamp**. The
-listing lives at
-[community.obsidian.md/plugins/desklamp](https://community.obsidian.md/plugins/desklamp).
-Or [open it directly in Obsidian](obsidian://show-plugin?id=desklamp).
-
-Manual, if you prefer: download `main.js`, `manifest.json` and `styles.css`
-from the
-[latest release](https://github.com/ouatis/obsidian-desklamp/releases) and put
-them in `<vault>/.obsidian/plugins/desklamp/`, then enable it under
-**Settings → Community plugins**.
-
+Manual install: download `main.js`, `manifest.json`, and `styles.css` from the [latest release](https://github.com/ouatis/obsidian-desklamp/releases), place them in `<vault>/.obsidian/plugins/desklamp/`, and enable the plugin.
 
 ## Features
 
-- **Four granularities** — line, sentence, paragraph (the whole
-  soft-wrapped paragraph), section (up to the next heading of the same level)
-- **Per-note overrides** — frontmatter `focus: false` switches a note off;
-  `focus: section` pins its granularity without touching anything else.
-  Chinese granularity names work too: `行` / `句` / `段落` / `小节`
-- **Scope rules** — limit to certain folders, exclude others
-- **Never dims** lines holding an embed, a formula or a table — and, by
-  default, image lines, code blocks and the Properties block too; quotes
-  and callouts can join them in settings
-- **Multi-caret** — every caret computes its own lit range
-- **Opacity slider** 0–1, and a 0–500 ms transition that respects
-  `prefers-reduced-motion`
-- **Ribbon and status bar lamps** — the same lamp shape in both places,
-  outline when off and filled when on. The status bar item also shows the
-  current granularity; click it to cycle, or hide it in settings.
-- Adopts the opacity from a previously installed focus plugin, so switching over is not a jump
+- **Four granularities** — line, sentence, paragraph (soft-wrapped), or section (to the next same-level heading)
+- **Per-note overrides** — `focus: false` turns dimming off; `focus: section` pins granularity (Chinese names `行` / `句` / `段落` / `小节` also work)
+- **Scope rules** — include or exclude folders
+- **Never dims** embeds, formulas, or tables — plus images, code blocks, and Properties by default (quotes and callouts optional)
+- **Multi-caret** — each caret computes its own lit range
+- **Opacity & transition** — 0–1 opacity slider and 0–500 ms transition respecting `prefers-reduced-motion`
+- **Ribbon and status bar** — synced lamp icons; click the status bar item to cycle granularity, or hide it in settings
+- **Migration** — adopts the opacity from a previously installed focus plugin
 
 ### Where it stops
 
-CodeMirror's line decorations are **line-granular**, so sentence granularity
-lights the lines a sentence occupies — a line holding three sentences lights
-all three. Splitting inside a line needs mark decorations, which reads oddly
-for a focus tool (half a sentence bright, half dim).
-
-Sentence splitting handles CJK and Western punctuation and avoids the usual
-traps: the dot in `3.14`, abbreviations like `Mr.` and `e.g.`, single initials
-like `J. R.`, and treating `...` as one boundary rather than three.
+CodeMirror line decorations are **line-granular**, so sentence granularity lights every line a sentence spans rather than splitting mid-line. Sentence splitting handles CJK and Western punctuation while avoiding `3.14`, `Mr.`, `e.g.`, `J. R.`, and `...`.
 
 ## Commands
 
 - **Turn the lamp on / off**
 - **Cycle granularity**
-- **Diagnose: why is nothing dimmed**
+- **Diagnose: why is nothing dimmed** (copies the full state chain to the clipboard and shows a notice)
 
-All three live in the command palette. The plugin ships without default
-hotkeys so it cannot collide with yours — assign shortcuts in Obsidian's
-keyboard settings if you want them.
-
-If the lamp seems to do nothing, run **Diagnose: why is nothing dimmed** — it
-reports the whole chain (switch, granularity, note, scope, editors attached,
-lines actually carrying the decoration class) onto the clipboard and shows the
-verdict in a notice.
+No default hotkeys are bound; assign shortcuts in Obsidian's keyboard settings if needed.
 
 ## How it works
 
-Desk Lamp uses a CodeMirror 6 `ViewPlugin` with line decorations. The lit set
-is computed from `EditorState` on every selection change, and only the
-*visible* lines outside it get a decoration class.
-
-Each editor instance owns its focus state, so split panes and multiple windows
-are handled per editor rather than globally. Separate UI classes mark the
-optional title dimming, the ribbon and Desk Lamp's own status bar item.
+Desk Lamp uses a CodeMirror 6 `ViewPlugin` with line decorations, recomputing the lit set from `EditorState` on selection changes and decorating only *visible* lines outside it. Each editor instance owns its focus state, handling splits and multiple windows independently.
 
 ## Development
 
@@ -121,14 +69,11 @@ optional title dimming, the ribbon and Desk Lamp's own status bar item.
 npm ci && npm run verify
 ```
 
-`npm run verify` is the whole gate: dependency audit, typecheck, lint, engine
-tests against real editor state, production build, and the bundle smoke test.
-Conventions live in `AGENTS.md`.
+`npm run verify` runs dependency audit, typecheck, lint, engine tests against real editor state, production build, and bundle smoke test. Conventions live in `AGENTS.md`.
 
-Created by [@ouatis](https://github.com/ouatis). Inspired by
-[Stille](https://github.com/michaellee/stille) by Michael Lee. Ribbon icon from
-[Phosphor Icons](https://phosphoricons.com). Third-party notices:
-[NOTICE.md](NOTICE.md).
+## License
+
+MIT. Created by [@ouatis](https://github.com/ouatis), inspired by [Stille](https://github.com/michaellee/stille) by Michael Lee. Ribbon icon from [Phosphor Icons](https://phosphoricons.com); third-party notices live in [NOTICE.md](NOTICE.md).
 
 ## More from SigiL
 
