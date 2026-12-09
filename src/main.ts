@@ -140,6 +140,7 @@ export default class JingyidianPlugin extends Plugin {
     // Strip anything we put on <body> or editor containers so nothing leaks after disabling.
     activeDocument.body.classList.remove("dl-title-dim", "dl-active");
     for (const { view } of this.editorViews()) {
+      view.containerEl.ownerDocument.body.classList.remove("dl-title-dim", "dl-active");
       view.containerEl.classList.remove("dl-title-dim");
       view.containerEl.style.removeProperty("--dl-dim");
       view.containerEl.style.removeProperty("--dl-transition");
@@ -385,6 +386,7 @@ export default class JingyidianPlugin extends Plugin {
       }
     }
     this.paintBodyClasses();
+    this.renderStatusBar();
 
     if (pending > 0 && this.retryCount < 4) {
       this.retryCount++;
@@ -417,7 +419,13 @@ export default class JingyidianPlugin extends Plugin {
   }
 
   private paintBodyClasses() {
-    activeDocument.body.classList.toggle("dl-active", this.settings.enabled);
+    const docs = new Set<Document>([activeDocument]);
+    for (const { view } of this.editorViews()) {
+      docs.add(view.containerEl.ownerDocument);
+    }
+    for (const doc of docs) {
+      doc.body.classList.toggle("dl-active", this.settings.enabled);
+    }
   }
 
   /* ---------------------------- commands ----------------------------- */

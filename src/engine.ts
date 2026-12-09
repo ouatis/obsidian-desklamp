@@ -191,8 +191,12 @@ function joinsUnit(
 	return listItemIdentity(state, lineNo) === listItemIdentity(state, anchor);
 }
 
-/** A Markdown image: inline `![alt](src)`, reference `![alt][id]`, or wikilink `![[file]]`. */
-const IMAGE_RE = /!\[[^\]]*\]\([^)\n]*\)|!\[[^\]]*\]\[[^\]]*\]|!\[\[[^\]]+\]\]/;
+/** Image file extensions Obsidian renders as images in wikilink embeds. */
+const WIKILINK_IMAGE_RE =
+  /!\[\[[^\]]+\.(?:png|jpe?g|gif|webp|svg|avif|bmp|ico|heic|tiff?)(?:\|[^\]]*)?\]\]/i;
+/** A Markdown image: inline `![alt](src)`, reference `![alt][id]`, or wikilink image `![[pic.png]]`. */
+const IMAGE_RE =
+  /!\[[^\]]*\]\([^)\n]*\)|!\[[^\]]*\]\[[^\]]*\]|!\[\[[^\]]+\.(?:png|jpe?g|gif|webp|svg|avif|bmp|ico|heic|tiff?)(?:\|[^\]]*)?\]\]/i;
 /** Code blocks as named by Lezer and by Obsidian's editor. */
 const CODE_NODE_RE =
   /^(?:FencedCode|CodeBlock)$|(?:^|_)HyperMD-codeblock(?:_|$)/;
@@ -215,18 +219,69 @@ function frontmatterEndLine(state: EditorState): number {
   return 0;
 }
 
+/**
+ * 1-based line numbers belonging to display-math blocks (`$$...$$`),
+ * covering both single-line `$$a = b$$` and multi-line fenced blocks
+ * while ignoring `$$` inside fenced code blocks.
+ */
+function displayMathLines(state: EditorState, maxLine: number): Set<number> {
+  const out = new Set<number>();
+  let inMath = false;
+  let fenceChar = "";
+  let fenceLen = 0;
+
+  for (let n = 1; n <= maxLine; n++) {
+    const trimmed = state.doc.line(n).text.trim();
+    if (!inMath) {
+      const fm = /^(`{3,}|~{3,})/.exec(trimmed);
+      if (fm) {
+        if (!fenceChar) {
+          fenceChar = fm[1][0];
+          fenceLen = fm[1].length;
+        } else if (
+          fm[1][0] === fenceChar &&
+          fm[1].length >= fenceLen &&
+          trimmed === fm[1]
+        ) {
+          fenceChar = "";
+          fenceLen = 0;
+        }
+        continue;
+      }
+      if (fenceChar) continue;
+    }
+
+    if (trimmed.startsWith("$$")) {
+      out.add(n);
+      const closesOnSameLine = trimmed.length > 2 && trimmed.endsWith("$$");
+      if (!closesOnSameLine) inMath = !inMath;
+      continue;
+    }
+    if (inMath) {
+      out.add(n);
+      if (trimmed.endsWith("$$")) inMath = false;
+    }
+  }
+  return out;
+}
+
 /** Lines whose content should never be dimmed, per the enabled exemptions. */
 function isExemptLine(
   state: EditorState,
   lineNo: number,
   cfg: EngineConfig,
   frontmatterEnd: number,
+  displayMath: ReadonlySet<number>,
 ): boolean {
   const text = state.doc.line(lineNo).text;
 
   if (cfg.exemptRich) {
-    if (/^\s*!?\[\[[^\]]+\]\]\s*$/.test(text)) return true; // embeds
-    if (/^\s*\$\$/.test(text)) return true; // display math
+    // Non-image embeds only (`![[note]]`, `![[file.pdf]]`): plain wikilinks
+    // `[[note]]` are prose, and wikilink images `![[pic.png]]` obey exemptImages.
+    if (/^\s*!\[\[[^\]]+\]\]\s*$/.test(text) && !WIKILINK_IMAGE_RE.test(text)) {
+      return true;
+    }
+    if (displayMath.has(lineNo)) return true; // display math (single & multi-line)
     if (/^\s*\|.*\|\s*$/.test(text)) return true; // table row
     // Inline math ($...$) is intentionally not exempted: in Markdown a whole
     // paragraph is one line, so exempting inline variables lights up entire
@@ -495,6 +550,14 @@ function build(
   const builder = new RangeSetBuilder<Decoration>();
   const total = state.doc.lines;
   const frontmatterEnd = frontmatterEndLine(state);
+  let maxVisible = 0;
+  for (const range of visible) {
+    const to = state.doc.lineAt(range.to).number;
+    if (to > maxVisible) maxVisible = to;
+  }
+  const displayMath: ReadonlySet<number> = cfg.exemptRich
+    ? displayMathLines(state, Math.min(maxVisible, total))
+    : new Set();
 
   // Decoration.line ranges must ascend and never repeat a line. A single
   // long line can straddle two visible ranges, so we dedupe as we go.
@@ -506,7 +569,7 @@ function build(
       if (n === lastLine) continue;
       lastLine = n;
       if (lit.has(n)) continue;
-      if (isExemptLine(state, n, cfg, frontmatterEnd)) continue;
+      if (isExemptLine(state, n, cfg, frontmatterEnd, displayMath)) continue;
       const line = state.doc.line(n);
       if (line.length === 0) continue; // trailing newline: no glyphs
       builder.add(line.from, line.from, dimmedLine);

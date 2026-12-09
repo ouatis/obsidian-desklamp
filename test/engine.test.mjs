@@ -349,11 +349,14 @@ t("rich lines: inline math dims with its prose paragraph", () => {
 	assert.equal(set.size, 1, "inline math line should dim like ordinary prose");
 });
 
-t("rich lines: display math, embeds and tables stay lit", () => {
+t("rich lines: display math (single & multi-line), non-image embeds and tables stay lit", () => {
 	const doc = [
 		"intro",
 		"$$x^2 + y^2 = z^2$$",
-		"![[diagram.png]]",
+		"$$",
+		"a = q \\cdot b + r",
+		"$$",
+		"![[Other Note]]",
 		"| a | b |",
 	].join("\n");
 	const s = EditorState.create({ doc, extensions: [markdown()] });
@@ -363,6 +366,31 @@ t("rich lines: display math, embeds and tables stay lit", () => {
 		[{ from: 0, to: s.doc.length }],
 	);
 	assert.equal(set.size, 0, "block rich lines must keep their exemption");
+});
+
+t("rich lines: plain wikilink dims, and wikilink images obey exemptImages", () => {
+	const doc = ["intro", "[[Plain Note]]", "![[diagram.png]]"].join("\n");
+	const s = EditorState.create({ doc, extensions: [markdown()] });
+	const richOnly = buildForTest(
+		s,
+		{ enabled: true, granularity: "line", exemptRich: true, exemptImages: false },
+		[{ from: 0, to: s.doc.length }],
+	);
+	assert.equal(
+		richOnly.size,
+		2,
+		"plain wikilink and wikilink image must both dim when exemptImages is off",
+	);
+	const withImages = buildForTest(
+		s,
+		{ enabled: true, granularity: "line", exemptRich: true, exemptImages: true },
+		[{ from: 0, to: s.doc.length }],
+	);
+	assert.equal(
+		withImages.size,
+		1,
+		"plain wikilink still dims while wikilink image stays lit",
+	);
 });
 
 t("defaults: a fresh install starts with the lamp on", () => {

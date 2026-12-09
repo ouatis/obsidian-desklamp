@@ -103,7 +103,7 @@ const en = {
   noticeMigrated:
     "Desk Lamp: kept the opacity from your previous focus plugin. Change it in settings.",
   noticeFirstRun:
-    "Desk Lamp is on: everything except the part you are writing is dimmed. Click the lamp in the ribbon or status bar to switch it off. Change what stays lit in Settings → Desk Lamp.",
+    "Desk Lamp is on: everything except the part you are writing is dimmed. Click the lamp in the ribbon to switch it off, or the status bar to cycle granularity. Change what stays lit in Settings → Desk Lamp.",
   ribbonOn: "Desk Lamp: on — click to switch off",
   ribbonOff: "Desk Lamp: off — click to switch on",
 
@@ -204,7 +204,7 @@ const zh: Dict = {
 
   noticeMigrated: "Desk Lamp：已沿用你原来使用的透明度设置，可在设置中调整。",
   noticeFirstRun:
-    "Desk Lamp 已默认开启：除你正在书写的部分外，其余文字会被调暗。点击侧边栏或状态栏的台灯图标即可关闭；可在「设置 → Desk Lamp」中调整聚焦粒度与始终清晰的内容。",
+    "Desk Lamp 已默认开启：除你正在书写的部分外，其余文字会被调暗。点击侧边栏的台灯图标即可关闭，点击状态栏可切换聚焦粒度；可在「设置 → Desk Lamp」中调整始终清晰的内容。",
   ribbonOn: "Desk Lamp：已开启，点击关闭",
   ribbonOff: "Desk Lamp：已关闭，点击开启",
 
@@ -305,7 +305,7 @@ const ja: Dict = {
   noticeMigrated:
     "Desk Lamp：以前のフォーカスプラグインの不透明度を引き継ぎました。設定で変更できます。",
   noticeFirstRun:
-    "Desk Lamp はオンです。カーソル以外の行は暗くなります。リボンまたはステータスバーのランプをクリックするとオフになります。設定 → Desk Lamp で粒度と暗くしない内容を変更できます。",
+    "Desk Lamp はオンです。カーソル以外の行は暗くなります。リボンのランプをクリックするとオフになり、ステータスバーをクリックすると粒度を切り替えられます。設定 → Desk Lamp で暗くしない内容を変更できます。",
   ribbonOn: "Desk Lamp：オン（クリックでオフ）",
   ribbonOff: "Desk Lamp：オフ（クリックでオン）",
 
