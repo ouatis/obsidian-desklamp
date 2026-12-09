@@ -97,4 +97,4 @@ npm ci && npm run verify
 
 ## 更多项目
 
-[Scriptorium](https://github.com/ouatis/obsidian-scriptorium)（Obsidian 长文阅读与写作主题） · [Collate (比稿)](https://github.com/ouatis/obsidian-bigao)（Obsidian 并排对照与差异高亮插件） · [Skill Switchboard](https://github.com/ouatis/obsidian-skill-switchboard)（Agent Skills 跨运行时分发插件） · [SIGIL](https://github.com/ouatis/hugo-theme-sigil)（极简 Hugo 博客主题） · [全部项目](https://ouatis.com/projects/)
+[Scriptorium](https://github.com/ouatis/obsidian-scriptorium)（Obsidian 长文阅读与写作主题） · [Collate (比稿)](https://github.com/ouatis/obsidian-bigao)（Obsidian 并排对照与差异高亮插件） · [Faircopy (清稿)](https://github.com/ouatis/obsidian-qinggao)（Obsidian 中英文混排与写作输入插件） · [Skill Switchboard](https://github.com/ouatis/obsidian-skill-switchboard)（Agent Skills 跨运行时分发插件） · [SIGIL](https://github.com/ouatis/hugo-theme-sigil)（极简 Hugo 博客主题） · [全部项目](https://ouatis.com/projects/)
