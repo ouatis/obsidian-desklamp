@@ -11,20 +11,6 @@ body.dl-active .cm-editor .dl-dim {
 	transition: opacity var(--dl-transition, 140ms) ease;
 }
 
-/* Rich content stays legible even when its line is dimmed. */
-body.dl-active .cm-editor .dl-dim .internal-embed,
-body.dl-active .cm-editor .dl-dim .cm-embed-block,
-body.dl-active .cm-editor .dl-dim .cm-embed-inline,
-body.dl-active .cm-editor .dl-dim img,
-body.dl-active .cm-editor .dl-dim svg,
-body.dl-active .cm-editor .dl-dim .math-block,
-body.dl-active .cm-editor .dl-dim .math-inline,
-body.dl-active .cm-editor .dl-dim .cm-math-widget,
-body.dl-active .cm-editor .dl-dim .cm-table-widget,
-body.dl-active .cm-editor .dl-dim .table-wrapper {
-	opacity: 1;
-}
-
 /* Title dimming is opt-in and scoped to each in-scope editor container. */
 .dl-title-dim .view-header-title,
 .dl-title-dim .inline-title {
@@ -53,12 +39,6 @@ body.dl-active .cm-editor .dl-dim .table-wrapper {
 
 .side-dock-ribbon-action.dl-ribbon.dl-lamp-lit .svg-icon {
 	color: var(--text-accent);
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.side-dock-ribbon-action.dl-ribbon .svg-icon {
-		transition: none;
-	}
 }
 
 /* Status bar indicator; it doubles as the granularity control. */
@@ -187,7 +167,8 @@ body.dl-active .cm-editor .dl-dim .table-wrapper {
 @media (prefers-reduced-motion: reduce) {
 	body.dl-active .cm-editor .dl-dim,
 	.dl-title-dim .view-header-title,
-	.dl-title-dim .inline-title {
+	.dl-title-dim .inline-title,
+	.side-dock-ribbon-action.dl-ribbon .svg-icon {
 		transition: none;
 	}
 }
