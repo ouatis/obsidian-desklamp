@@ -15,7 +15,7 @@ import {
 } from "@codemirror/view";
 
 /* ------------------------------------------------------------------ *
- * 静一点 — focus engine
+ * Desk Lamp — focus engine
  *
  * Everything is derived from EditorState (document + selection) and
  * expressed as CodeMirror line decorations. No DOM walking, no global
@@ -194,9 +194,9 @@ function joinsUnit(
 /** Image file extensions Obsidian renders as images in wikilink embeds. */
 const WIKILINK_IMAGE_RE =
   /!\[\[[^\]]+\.(?:png|jpe?g|gif|webp|svg|avif|bmp|ico|heic|tiff?)(?:\|[^\]]*)?\]\]/i;
-/** A Markdown image: inline `![alt](src)`, reference `![alt][id]`, or wikilink image `![[pic.png]]`. */
+/** A standalone Markdown image line: inline `![alt](src)`, reference `![alt][id]`, or wikilink image `![[pic.png]]`. */
 const IMAGE_RE =
-  /!\[[^\]]*\]\([^)\n]*\)|!\[[^\]]*\]\[[^\]]*\]|!\[\[[^\]]+\.(?:png|jpe?g|gif|webp|svg|avif|bmp|ico|heic|tiff?)(?:\|[^\]]*)?\]\]/i;
+  /^\s*(?:!\[[^\]]*\]\([^)\n]*\)|!\[[^\]]*\]\[[^\]]*\]|!\[\[[^\]]+\.(?:png|jpe?g|gif|webp|svg|avif|bmp|ico|heic|tiff?)(?:\|[^\]]*)?\]\])\s*$/i;
 /** Code blocks as named by Lezer and by Obsidian's editor. */
 const CODE_NODE_RE =
   /^(?:FencedCode|CodeBlock)$|(?:^|_)HyperMD-codeblock(?:_|$)/;
@@ -231,7 +231,10 @@ function displayMathLines(state: EditorState, maxLine: number): Set<number> {
   let fenceLen = 0;
 
   for (let n = 1; n <= maxLine; n++) {
-    const trimmed = state.doc.line(n).text.trim();
+    const trimmed = state.doc
+      .line(n)
+      .text.replace(/^\s*(?:>\s*)+/, "")
+      .trim();
     if (!inMath) {
       const fm = /^(`{3,}|~{3,})/.exec(trimmed);
       if (fm) {
@@ -370,18 +373,24 @@ export function sentenceBoundaries(text: string): number[] {
     const ch = text[i];
     if (!SENTENCE_END.test(ch)) continue;
 
+    // A CJK terminator ends the sentence without needing trailing whitespace.
+    let cjk = /[。！？…]/.test(ch);
+
     // An ellipsis is one boundary, not three.
     if (ch === "." && text[i + 1] === "." && text[i + 2] === ".") {
       i += 2;
       // Keep consuming dots in a run like "......".
       while (text[i + 1] === ".") i++;
+    } else if (/[!?！？…]/.test(ch)) {
+      // Keep runs like "……", "！？", or "?!" together as one boundary.
+      while (text[i + 1] !== undefined && /[!?！？…]/.test(text[i + 1])) {
+        i++;
+        if (/[！？…]/.test(text[i])) cjk = true;
+      }
     }
 
     const next = text[i + 1];
     const nextIsEnd = next === undefined || /\s/.test(next);
-    // A CJK terminator ends the sentence even when the next character
-    // is another terminator or a closing quote.
-    const cjk = /[。！？…]/.test(ch);
     const nextIsCloser = next !== undefined && /["'”’」』）)\]】》]/.test(next);
     if (!cjk && !nextIsEnd && !nextIsCloser) continue;
 
@@ -645,8 +654,26 @@ export function focusExtension(): Extension {
   return [focusEngine, configCompartment.of(configFacet.of(DEFAULT_CONFIG))];
 }
 
-/** Push a new config into one editor view. */
+function sameEngineConfig(a: EngineConfig, b: EngineConfig): boolean {
+  return (
+    a.enabled === b.enabled &&
+    a.granularity === b.granularity &&
+    a.dimOpacity === b.dimOpacity &&
+    a.sectionLevel === b.sectionLevel &&
+    a.keepHeading === b.keepHeading &&
+    a.exemptRich === b.exemptRich &&
+    a.exemptImages === b.exemptImages &&
+    a.exemptCode === b.exemptCode &&
+    a.exemptCallouts === b.exemptCallouts &&
+    a.exemptProperties === b.exemptProperties &&
+    a.transitionMs === b.transitionMs &&
+    a.dimTitle === b.dimTitle
+  );
+}
+
+/** Push a new config into one editor view when anything actually changed. */
 export function applyConfigTo(view: EditorView, cfg: EngineConfig) {
+  if (sameEngineConfig(cfgOf(view.state), cfg)) return;
   view.dispatch({
     effects: configCompartment.reconfigure(configFacet.of(cfg)),
   });

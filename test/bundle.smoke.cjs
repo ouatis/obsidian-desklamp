@@ -10,16 +10,17 @@ const PROJECT = path.join(__dirname, "..");
 const manifest = JSON.parse(
   fs.readFileSync(path.join(PROJECT, "manifest.json"), "utf8"),
 );
-const VAULT_DIR = process.env.JY_VAULT
-  ? path.resolve(process.env.JY_VAULT, ".obsidian", "plugins", manifest.id)
+const VAULT_ENV = process.env.DL_VAULT ?? process.env.JY_VAULT;
+const VAULT_DIR = VAULT_ENV
+  ? path.resolve(VAULT_ENV, ".obsidian", "plugins", manifest.id)
   : PROJECT;
 const BUNDLE =
-  process.env.JY_BUNDLE ?? path.resolve(VAULT_DIR, "main.js");
+  process.env.DL_BUNDLE ?? process.env.JY_BUNDLE ?? path.resolve(VAULT_DIR, "main.js");
 const STYLES = path.resolve(VAULT_DIR, "styles.css");
 const src = fs.readFileSync(BUNDLE, "utf8");
 
-// If the bundle under test lives outside the project directory (via JY_VAULT
-// or JY_BUNDLE), resolve CodeMirror externals from this project's node_modules.
+// If the bundle under test lives outside the project directory (via DL_VAULT
+// or DL_BUNDLE), resolve CodeMirror externals from this project's node_modules.
 const externals = {
   obsidian: path.join(__dirname, "stubs", "obsidian.js"),
   "@codemirror/state": require.resolve("@codemirror/state", {
@@ -55,7 +56,7 @@ function t(name, fn) {
   }
 }
 
-console.log("静一点 — shipped-bundle smoke test");
+console.log("Desk Lamp — shipped-bundle smoke test");
 console.log("artifact: " + BUNDLE + "\n");
 
 t("bundle loads and exports a class", () => {

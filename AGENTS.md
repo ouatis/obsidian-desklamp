@@ -11,7 +11,7 @@ Desk Lamp——Obsidian 插件:把你正在工作的行/句/段/节以外的一�
 
 ```bash
 npm run verify        # 全链:audit:deps → check:readme → typecheck → lint → engine 测试 → build → bundle 冒烟
-npm run install:vault # 显式将构建产物安装到本地 vault（默认探测 ~/Documents/JARDIN 或 JY_VAULT）
+npm run install:vault # 显式将构建产物安装到本地 vault（默认探测 ~/Documents/JARDIN 或 DL_VAULT）
 npm run dev           # esbuild watch
 ```
 
@@ -22,9 +22,9 @@ release 作业——**verify 不过,发版不启动**。别绕过它。
 
 - `src/engine.ts` —— 调暗逻辑本体(纯函数,`test/engine.test.mjs` 单测)。
 - `src/main.ts` —— Obsidian 接线(编辑器装饰、ribbon、设置)。
-- `src/settings.ts` —— 设置类型、默认值与设置页（`JingyidianSettingTab`）。
+- `src/settings.ts` —— 设置类型、默认值与设置页（`DeskLampSettingTab`）。
 - `src/strings.ts` —— 多语言 UI 字符串。
-- `test/bundle.smoke.cjs` —— 直接加载根目录构建产物 `main.js` 做冒烟（亦可通过 `JY_VAULT` / `JY_BUNDLE` 指向外部副本；`scripts/install-vault.mjs` 负责显式把插件装进本地 vault）。
+- `test/bundle.smoke.cjs` —— 直接加载根目录构建产物 `main.js` 做冒烟（亦可通过 `DL_VAULT` / `DL_BUNDLE` 指向外部副本；`scripts/install-vault.mjs` 负责显式把插件装进本地 vault）。
 - `manifest.json` —— id `desklamp`;`isDesktopOnly: false`。
 
 ## 设计理念（Desk over panel）

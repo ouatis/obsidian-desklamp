@@ -12,9 +12,9 @@ import {
   type ScopeRules,
 } from "./engine";
 import { DEFAULT_LANG, LANGUAGES, type Lang, dict } from "./strings";
-import type JingyidianPlugin from "./main";
+import type DeskLampPlugin from "./main";
 
-export interface JingyidianSettings extends EngineConfig, ScopeRules {
+export interface DeskLampSettings extends EngineConfig, ScopeRules {
   showStatusBar: boolean;
   statusText: string;
   /** UI language, remembered in the vault. */
@@ -23,7 +23,7 @@ export interface JingyidianSettings extends EngineConfig, ScopeRules {
   migratedFromStille?: boolean;
 }
 
-export const DEFAULTS: JingyidianSettings = {
+export const DEFAULTS: DeskLampSettings = {
   ...DEFAULT_CONFIG,
   ...DEFAULT_SCOPE,
   showStatusBar: true,
@@ -33,15 +33,15 @@ export const DEFAULTS: JingyidianSettings = {
 
 /* ----------------------------- settings tab ----------------------------- */
 
-export class JingyidianSettingTab extends PluginSettingTab {
+export class DeskLampSettingTab extends PluginSettingTab {
   constructor(
     app: App,
-    private plugin: JingyidianPlugin,
+    private plugin: DeskLampPlugin,
   ) {
     super(app, plugin);
   }
 
-  private async set(p: Partial<JingyidianSettings>) {
+  private async set(p: Partial<DeskLampSettings>) {
     Object.assign(this.plugin.settings, p);
     await this.plugin.save();
     this.update();

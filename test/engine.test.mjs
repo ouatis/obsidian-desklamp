@@ -1064,5 +1064,42 @@ t("obsidian tree: lights the same lines as Lezer's tree, in every mode", () => {
 	assert.deepEqual(diffs, []);
 });
 
+t("sentences: CJK double ellipsis and repeated punctuation stay one boundary", () => {
+	assert.deepEqual(sentenceBoundaries("等等……真的吗！？是的。"), [4, 9, 12]);
+	assert.deepEqual(sentenceBoundaries("Really?! Yes!!"), [8, 14]);
+});
+
+t("images: standalone image line stays lit while inline image in prose dims", () => {
+	const doc = ["intro", "![alt](photo.png)", "prose with ![icon](i.png) inline"].join("\n");
+	const s0 = EditorState.create({ doc, extensions: [markdown()] });
+	const s = EditorState.create({
+		doc,
+		extensions: [markdown()],
+		selection: EditorSelection.create([at(s0, 1)]),
+	});
+	const set = buildForTest(
+		s,
+		{ enabled: true, granularity: "line", exemptImages: true },
+		[{ from: 0, to: s.doc.length }],
+	);
+	assert.equal(set.size, 1, "only the prose line with an inline image should dim");
+});
+
+t("rich lines: display math inside blockquote or callout stays lit", () => {
+	const doc = ["intro", "> $$", "> a + b = c", "> $$", "outro"].join("\n");
+	const s0 = EditorState.create({ doc, extensions: [markdown()] });
+	const s = EditorState.create({
+		doc,
+		extensions: [markdown()],
+		selection: EditorSelection.create([at(s0, 1)]),
+	});
+	const set = buildForTest(
+		s,
+		{ enabled: true, granularity: "line", exemptRich: true, exemptCallouts: false },
+		[{ from: 0, to: s.doc.length }],
+	);
+	assert.equal(set.size, 1, "quoted display math lines should be exempted, leaving only outro dimmed");
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

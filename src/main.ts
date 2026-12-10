@@ -18,7 +18,7 @@ import {
   readFocusOverride,
 } from "./engine";
 import { dict } from "./strings";
-import { DEFAULTS, JingyidianSettingTab, type JingyidianSettings } from "./settings";
+import { DEFAULTS, DeskLampSettingTab, type DeskLampSettings } from "./settings";
 
 /*
  * Phosphor "lamp" — MIT, (c) 2015-present Phosphor
@@ -44,8 +44,8 @@ const GRANULARITY_CYCLE: Granularity[] = [
   "section",
 ];
 
-export default class JingyidianPlugin extends Plugin {
-  settings: JingyidianSettings = { ...DEFAULTS };
+export default class DeskLampPlugin extends Plugin {
+  settings: DeskLampSettings = { ...DEFAULTS };
   private statusBarEl: HTMLElement | null = null;
   private ribbonEl: HTMLElement | null = null;
   private syncTimer: number | null = null;
@@ -83,7 +83,7 @@ export default class JingyidianPlugin extends Plugin {
       name: this.t.cmdDiagnose,
       callback: () => this.diagnose(),
     });
-    this.addSettingTab(new JingyidianSettingTab(this.app, this));
+    this.addSettingTab(new DeskLampSettingTab(this.app, this));
 
     /*
      * Re-apply the config to every open editor whenever the *set of
@@ -166,7 +166,7 @@ export default class JingyidianPlugin extends Plugin {
   /* ----------------------------- settings ----------------------------- */
 
   private async loadSettings() {
-    const data = (await this.loadData()) as Partial<JingyidianSettings> | null;
+    const data = (await this.loadData()) as Partial<DeskLampSettings> | null;
     // No data.json at all means Desk Lamp has never run in this vault. Do
     // not use an empty object as the test: older builds always wrote one.
     this.freshInstall = data === null;
@@ -195,7 +195,7 @@ export default class JingyidianPlugin extends Plugin {
    * reason the plugin fails to load. If anything throws here the keys
    * simply stay, which is the state everything worked in before.
    */
-  private pruneDeadSettings(saved: Partial<JingyidianSettings> | null) {
+  private pruneDeadSettings(saved: Partial<DeskLampSettings> | null) {
     try {
       const dead = deadSettingKeys(saved ?? {});
       if (dead.length === 0) return;
@@ -215,7 +215,7 @@ export default class JingyidianPlugin extends Plugin {
     this.paintRibbon();
   }
 
-  private async patch(p: Partial<JingyidianSettings>) {
+  private async patch(p: Partial<DeskLampSettings>) {
     Object.assign(this.settings, p);
     await this.save();
   }

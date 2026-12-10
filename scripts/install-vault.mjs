@@ -7,7 +7,7 @@
  * rename cannot leave this script installing to the old directory.
  *
  * Usage:  node scripts/install-vault.mjs [vaultPath]
- *         JY_VAULT=/path/to/vault node scripts/install-vault.mjs
+ *         DL_VAULT=/path/to/vault node scripts/install-vault.mjs
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -24,7 +24,7 @@ const defaultVault =
 	candidates.find((dir) =>
 		fs.existsSync(path.join(dir, ".obsidian", "appearance.json")),
 	) ?? candidates[0];
-const vault = process.argv[2] ?? process.env.JY_VAULT ?? defaultVault;
+const vault = process.argv[2] ?? process.env.DL_VAULT ?? process.env.JY_VAULT ?? defaultVault;
 
 const manifestPath = path.join(project, "manifest.json");
 if (!fs.existsSync(manifestPath)) {
