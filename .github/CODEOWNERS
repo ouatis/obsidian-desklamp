@@ -1,0 +1,7 @@
+# Protect verification, CI, review policy, and release manifest
+/.github/                  @ouatis
+/REVIEW.md                 @ouatis
+/package.json              @ouatis
+/manifest.json             @ouatis
+/test/                     @ouatis
+/scripts/                  @ouatis
