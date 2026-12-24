@@ -6,7 +6,7 @@ Obsidian 单灯专注写作插件（`manifest.json` id `desklamp`，`isDesktopOn
 
 ```bash
 npm run verify        # 全链：audit:deps → check:readme → typecheck → lint → engine 测试 → build → bundle 冒烟
-npm run install:vault # 显式安装构建产物到本地 vault（默认探测 ~/Documents/JARDIN 或 DL_VAULT）
+npm run install:vault # 显式安装构建产物到本地 vault（传入路径参数或设置 DL_VAULT）
 npm run dev           # esbuild watch
 ```
 

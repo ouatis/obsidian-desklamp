@@ -131,7 +131,7 @@ const zh: Dict = {
 
   languageName: "界面语言",
   languageDesc:
-    "设置页和状态栏使用的语言。frontmatter 里的中文粒度名（行 / 句 / 段落 / 小节）在任何语言下都有效。",
+    "设置页和状态栏使用的语言。frontmatter 里的英文或中文粒度名（行 / 句 / 段落 / 小节）在任何语言下都有效。",
   tagline: "房间大灯关掉，只留一盏。",
 
   sectionScope: "范围",
@@ -230,7 +230,7 @@ const ja: Dict = {
 
   languageName: "表示言語",
   languageDesc:
-    "設定画面とステータスバーで使う言語。frontmatter には英語名（line / sentence / paragraph / section）か中国語名を書けます。",
+    "設定画面とステータスバーで使う言語。frontmatter には英語名（line / sentence / paragraph / section）のほか、日本語名（行 / センテンス / 段落 / 小節）や中国語名も使えます。",
   tagline: "主灯を消して、小灯を一つだけ。",
 
   sectionScope: "適用範囲",

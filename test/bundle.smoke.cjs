@@ -10,12 +10,12 @@ const PROJECT = path.join(__dirname, "..");
 const manifest = JSON.parse(
   fs.readFileSync(path.join(PROJECT, "manifest.json"), "utf8"),
 );
-const VAULT_ENV = process.env.DL_VAULT ?? process.env.JY_VAULT;
+const VAULT_ENV = process.env.DL_VAULT;
 const VAULT_DIR = VAULT_ENV
   ? path.resolve(VAULT_ENV, ".obsidian", "plugins", manifest.id)
   : PROJECT;
 const BUNDLE =
-  process.env.DL_BUNDLE ?? process.env.JY_BUNDLE ?? path.resolve(VAULT_DIR, "main.js");
+  process.env.DL_BUNDLE ?? path.resolve(VAULT_DIR, "main.js");
 const STYLES = path.resolve(VAULT_DIR, "styles.css");
 const src = fs.readFileSync(BUNDLE, "utf8");
 
@@ -176,7 +176,7 @@ t("clears debounce and retry timers on unload", () => {
 t("ships no real vault paths or project names", () => {
   // The strings file went out with "03-OUATIS" in an example once. The
   // placeholder text ships inside a public release, so it stays generic.
-  for (const leak of ["OUATIS", "JARDIN", "LOULOULOU", "笼城", "感应石"]) {
+  for (const leak of ["OUATIS", "JARDIN", "LOULOULOU", "笼城", "感应石", "Jing Yi Dian"]) {
     assert.ok(!src.includes(leak), `must not mention ${leak}`);
   }
   for (const generic of ["novels/", "drafts/"]) {
