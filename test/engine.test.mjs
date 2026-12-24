@@ -74,7 +74,7 @@ function t(name, fn) {
 	}
 }
 
-console.log("静一点 — engine tests\n");
+console.log("Desk Lamp — engine tests\n");
 
 /* ----------------------------- granularity ----------------------------- */
 
@@ -863,7 +863,7 @@ t("dead keys: every retired key is reported", () => {
 });
 
 t("dead keys: onlyFocusedWindow is deliberately left alone", () => {
-	// d605562 removed it and added a smoke guard that fails if that name
+	// It was removed alongside a smoke guard that fails if that name
 	// reappears in the bundle. Pruning the key would mean naming it again,
 	// so it stays in the file, inert. This case pins that choice.
 	assert.deepEqual(deadSettingKeys({ onlyFocusedWindow: true }), []);
@@ -888,6 +888,10 @@ t("dead keys: a live setting is never mistaken for a dead one", () => {
 		sectionLevel: 2,
 		keepHeading: true,
 		exemptRich: true,
+		exemptImages: true,
+		exemptCode: true,
+		exemptCallouts: false,
+		exemptProperties: true,
 		transitionMs: 140,
 		dimTitle: true,
 		onlyPaths: [],
@@ -952,7 +956,7 @@ t("section: resolves ATX headings beyond Lezer's initial parse frontier", () => 
  * (HyperMD-header_HyperMD-header-2, HyperMD-list-line_…). The fixture is that
  * tree, recorded in Obsidian 1.16.0 for one note, and OBSIDIAN replays it as
  * the document language, so these tests see what the plugin sees in the app.
- * Up to 0.7.4 the engine read only Lezer's names: inside Obsidian every
+ * Originally the engine read only Lezer's names: inside Obsidian every
  * heading was level 0, section mode lit the whole note, and paragraph mode
  * ran across list items, quotes and code.
  */

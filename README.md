@@ -23,7 +23,7 @@ An Obsidian plugin that dims everything except the line, sentence, paragraph, or
 
 ![Desk Lamp: a long checklist with the item under the caret lit and every other line dimmed. Real screenshot.](img/screenshot-list-focus.png)
 
-The rest of the note falls back at an opacity you set. Granularity can be pinned per note through frontmatter, scoped to folders, and lines holding an embed, formula, or table always stay lit (images, code blocks, and Properties are toggleable). The lamp turns on when first enabled, remembers its state across restarts, and mirrors it in the ribbon icon.
+The rest of the note falls back at an opacity you set. Granularity can be pinned per note through frontmatter, scoped to folders, and lines holding an embed, formula, table, image, code block, or Properties block stay lit by default (each category is toggleable). The lamp turns on when first enabled, remembers its state across restarts, and mirrors it in the ribbon icon.
 
 Quiet panels, thin rules, and small transitions share a visual rhythm with Scriptorium, Faircopy, Skill Switchboard, and Collate. Colors and fonts follow your Obsidian theme; English, Chinese, and Japanese are available in settings.
 
@@ -39,9 +39,9 @@ Manual install: download `main.js`, `manifest.json`, and `styles.css` from the [
 ## Features
 
 - **Four granularities** — line, sentence, paragraph (soft-wrapped), or section (to the next same-level heading)
-- **Per-note overrides** — `focus: false` turns dimming off; `focus: section` pins granularity (Chinese names `行` / `句` / `段落` / `小节` also work)
+- **Per-note overrides** — `focus: false` turns dimming off; `focus: section` pins granularity (Chinese and Japanese names such as `行` / `句` / `センテンス` / `段落` / `小节` / `小節` also work)
 - **Scope rules** — include or exclude folders
-- **Never dims** embeds, formulas, or tables — plus images, code blocks, and Properties by default (quotes and callouts optional)
+- **Exemptions** — embeds, formulas, tables, images, code blocks, and Properties stay lit by default (all toggleable; quotes and callouts optional)
 - **Multi-caret** — each caret computes its own lit range
 - **Opacity & transition** — 0–1 opacity slider and 0–500 ms transition respecting `prefers-reduced-motion`
 - **Ribbon and status bar** — synced lamp icons; click the status bar item to cycle granularity, or hide it in settings

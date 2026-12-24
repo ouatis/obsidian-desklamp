@@ -800,7 +800,7 @@ export function pathlessLeafInScope(rules: ScopeRules): boolean {
  * built, tried and removed.
  *
  * Deliberately NOT here: `onlyFocusedWindow`. It is equally dead, but
- * d605562 removed it and added a smoke guard that fails if that name
+ * it was removed alongside a smoke guard that fails if that name
  * reappears in the bundle, precisely to keep it from coming back as an
  * unused setting. Cleaning it from the file would mean naming it again, so
  * it stays — the guard's intent outranks one leftover key, which is inert.

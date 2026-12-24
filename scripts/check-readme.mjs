@@ -12,6 +12,9 @@ const min = manifest.minAppVersion;
 const install = manifest.id
   ? `obsidian://show-plugin?id=${manifest.id}`
   : `obsidian://show-theme?name=${encodeURIComponent(manifest.name)}`;
+const gallery = manifest.id
+  ? `https://community.obsidian.md/plugins/${manifest.id}`
+  : null;
 const badge = `badge/Obsidian-${min}%2B-`;
 
 const problems = [];
@@ -23,10 +26,15 @@ for (const name of ["README.md", "README.zh-CN.md", "README.ja.md"]) {
   if (!text.includes(install)) {
     problems.push(`${name}: the install link should be ${install}`);
   }
+  if (gallery && !text.includes(gallery)) {
+    problems.push(`${name}: the community directory link should be ${gallery}`);
+  }
 }
 
 if (problems.length > 0) {
   console.error(`readme badges: ${problems.join("; ")}`);
   process.exit(1);
 }
-console.log(`readme badges: Obsidian ${min}+ and ${install} in all three READMEs`);
+console.log(
+  `readme badges: Obsidian ${min}+, ${install}${gallery ? `, and ${gallery}` : ""} in all three READMEs`,
+);
