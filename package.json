@@ -44,7 +44,7 @@
 	},
 	"overrides": {
 		"moment": "^2.31.0",
-		"minimatch": "11.0.10",
+		"minimatch": "^11.0.31",
 		"cross-spawn": "7.1.2"
 	}
 }
