@@ -3,7 +3,7 @@
 	"name": "Desk Lamp",
 	"version": "0.8.3",
 	"minAppVersion": "1.13.0",
-	"description": "写作时只留一盏灯：高亮当前行、句、段落或小节，其余柔和变暗。Room lights off, one lamp left on.",
+	"description": "Focus mode for writing: dims everything except the active line, sentence, paragraph, or section (写作聚焦：高亮当前行、句、段落或小节，其余柔和变暗).",
 	"author": "SigiL",
 	"authorUrl": "https://github.com/ouatis",
 	"isDesktopOnly": false
