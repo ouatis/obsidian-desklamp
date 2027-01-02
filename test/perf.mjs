@@ -1,10 +1,14 @@
 /*
- * Performance probe: how long does focusedLines() take on a long note?
+ * Performance probe: how long do focusedLines() and build() take on long notes?
  * Run with:  node --experimental-strip-types test/perf.mjs
  */
 import { EditorSelection, EditorState } from "@codemirror/state";
 import { markdown } from "@codemirror/lang-markdown";
-import { focusedLinesForTest as focusedLines } from "../src/engine.ts";
+import {
+	buildForTest as build,
+	DEFAULT_CONFIG,
+	focusedLinesForTest as focusedLines,
+} from "../src/engine.ts";
 
 function makeDoc(sections, linesPerSection) {
 	const out = [];
@@ -18,86 +22,115 @@ function makeDoc(sections, linesPerSection) {
 	return out.join("\n");
 }
 
-function bench(doc, line, granularity, label) {
+function makeContinuousParagraph(lines) {
+	const out = [];
+	for (let i = 0; i < lines; i++) {
+		out.push(`Sentence ${i + 1} of a very long single paragraph without blanks.`);
+	}
+	return out.join("\n");
+}
+
+function stateAt(doc, line) {
 	const s0 = EditorState.create({ doc, extensions: [markdown()] });
 	const caret = s0.doc.line(line).from;
-	const s = EditorState.create({
+	return EditorState.create({
 		doc,
 		extensions: [markdown()],
 		selection: EditorSelection.create([EditorSelection.cursor(caret)]),
 	});
-	const cfg = { granularity, sectionLevel: 2, keepHeading: true };
-
-	// Warm up so we time the steady state, not first-parse cost.
-	for (let i = 0; i < 3; i++) focusedLines(s, cfg);
-
-	const runs = 50;
-	const t0 = process.hrtime.bigint();
-	for (let i = 0; i < runs; i++) focusedLines(s, cfg);
-	const t1 = process.hrtime.bigint();
-	const per = Number(t1 - t0) / 1e6 / runs;
-
-	const target = s0.doc.line(line).number;
-	const total = s0.doc.lines;
-	const mid = Math.floor(total / 2);
-	const tMid = process.hrtime.bigint();
-	for (let i = 0; i < runs; i++) {
-		const m = EditorState.create({
-			doc,
-			extensions: [markdown()],
-			selection: EditorSelection.create([
-				EditorSelection.cursor(s0.doc.line(mid).from),
-			]),
-		});
-		focusedLines(m, cfg);
-	}
-	const perMid = Number(process.hrtime.bigint() - tMid) / 1e6 / runs;
-
-	console.log(
-		`  ${label.padEnd(34)} lines=${String(total).padStart(5)}  ` +
-			`line ${String(target).padStart(5)}: ${per.toFixed(2)}ms   ` +
-			`mid: ${perMid.toFixed(2)}ms`
-	);
-	return Math.max(per, perMid);
 }
 
-console.log("Desk Lamp — focusedLines() cost per keystroke\n");
-console.log("  (budget: CM6 must finish a keystroke in < 4ms)\n");
+function visibleWindow(state, centerLine, halfHeight = 25) {
+	const fromLine = Math.max(1, centerLine - halfHeight);
+	const toLine = Math.min(state.doc.lines, centerLine + halfHeight);
+	return [
+		{
+			from: state.doc.line(fromLine).from,
+			to: state.doc.line(toLine).to,
+		},
+	];
+}
 
-const doc = makeDoc(200, 24); // 200 sections x ~25 lines = ~5000 lines
-let worst = 0;
+function timeSteady(fn, runs = 50) {
+	for (let i = 0; i < 3; i++) fn();
+	const t0 = process.hrtime.bigint();
+	for (let i = 0; i < runs; i++) fn();
+	return Number(process.hrtime.bigint() - t0) / 1e6 / runs;
+}
+
+function bench(doc, line, granularity, label) {
+	const sTarget = stateAt(doc, line);
+	const total = sTarget.doc.lines;
+	const mid = Math.floor(total / 2);
+	const sMid = stateAt(doc, mid);
+	const cfg = { ...DEFAULT_CONFIG, granularity, sectionLevel: 2, keepHeading: true };
+	const visTarget = visibleWindow(sTarget, line);
+	const visMid = visibleWindow(sMid, mid);
+
+	// Measure steady-state focusedLines() + build() (cursor move / keystroke cost)
+	// without including EditorState.create() parser construction inside the loop.
+	const perFocus = timeSteady(() => focusedLines(sTarget, cfg));
+	const perBuildMid = timeSteady(() => build(sMid, cfg, visMid));
+	// Also measure cold build() on fresh immutable doc edits at the bottom of
+	// the note (pre-creating the edited states so we time Desk Lamp's build(),
+	// not Lezer's parser update inside EditorState.update()).
+	const bottom = Math.max(1, total - 10);
+	const sBottom = stateAt(doc, bottom);
+	const visBottom = visibleWindow(sBottom, bottom);
+	const coldRuns = 20;
+	const editedStates = Array.from({ length: coldRuns }, () =>
+		sBottom.update({
+			changes: { from: sBottom.doc.line(bottom).to, insert: "x" },
+		}).state,
+	);
+	const tCold0 = process.hrtime.bigint();
+	for (const edited of editedStates) build(edited, cfg, visBottom);
+	const perColdEdit = Number(process.hrtime.bigint() - tCold0) / 1e6 / coldRuns;
+
+	console.log(
+		`  ${label.padEnd(36)} lines=${String(total).padStart(5)}  ` +
+			`focus: ${perFocus.toFixed(2)}ms  build(cached): ${perBuildMid.toFixed(2)}ms  ` +
+			`build(edit@end): ${perColdEdit.toFixed(2)}ms`,
+	);
+	return Math.max(perFocus, perBuildMid, perColdEdit);
+}
+
+console.log("Desk Lamp — focusedLines() & build() cost per keystroke\n");
+console.log("  (budget: <= 4ms for 5000-line notes, <= 6ms for 10400-line extreme notes)\n");
+
+const doc = makeDoc(200, 24); // 200 sections x ~25 lines = ~5200 lines
+let worst5k = 0;
 for (const g of ["line", "sentence", "paragraph", "section"]) {
-	worst = Math.max(worst, bench(doc, 2500, g, `5000-line note, ${g}`));
+	worst5k = Math.max(worst5k, bench(doc, 2500, g, `5200-line note, ${g}`));
+}
+
+const longPara = makeContinuousParagraph(5000);
+for (const g of ["sentence", "paragraph"]) {
+	worst5k = Math.max(worst5k, bench(longPara, 2500, g, `5000-line single para, ${g}`));
 }
 
 console.log("\n  -- scaling (section granularity) --");
+let worst10k = 0;
 for (const n of [50, 100, 200, 400]) {
 	const d = makeDoc(n, 24);
-	worst = Math.max(worst, bench(d, Math.floor(d.split("\n").length / 2), "section", `${d.split("\n").length} lines`));
+	const lineCount = d.split("\n").length;
+	const cost = bench(d, Math.floor(lineCount / 2), "section", `${lineCount} lines`);
+	if (lineCount <= 5500) worst5k = Math.max(worst5k, cost);
+	else worst10k = Math.max(worst10k, cost);
 }
 
-console.log(`\n  worst case: ${worst.toFixed(2)}ms`);
+console.log(`\n  worst 5k-line case:  ${worst5k.toFixed(2)}ms`);
+console.log(`  worst 10k-line case: ${worst10k.toFixed(2)}ms`);
 
-/*
- * Two budgets, because a shared CI runner is roughly 1.5x slower than a
- * desktop.
- *
- * The 5000-line figure is the one that matters: it is a realistic long note,
- * and it is where a regression would first be felt. The 10400-line figure is
- * a deliberately extreme document, so missing there is a warning rather than
- * a failure — otherwise this check would flap on runner hardware instead of
- * on real cost. Both numbers print either way.
- */
 const BUDGET = 4;
 const BUDGET_EXTREME = 6;
 
-if (worst > BUDGET_EXTREME) {
-	console.log(`  VERDICT: over budget (> ${BUDGET_EXTREME}ms) — typing would stutter`);
+if (worst5k > BUDGET) {
+	console.log(`  VERDICT: 5k-line case over budget (> ${BUDGET}ms) — typing would stutter`);
 	process.exitCode = 1;
-} else if (worst > BUDGET) {
-	console.log(
-		`  VERDICT: within the extreme budget, over the ${BUDGET}ms one for a 5000-line note`,
-	);
+} else if (worst10k > BUDGET_EXTREME) {
+	console.log(`  VERDICT: 10k-line extreme case over budget (> ${BUDGET_EXTREME}ms)`);
+	process.exitCode = 1;
 } else {
-	console.log(`  VERDICT: within budget (${BUDGET}ms)`);
+	console.log(`  VERDICT: within budget (5k <= ${BUDGET}ms, 10k <= ${BUDGET_EXTREME}ms)`);
 }

@@ -40,12 +40,19 @@ class PluginSettingTab {
 module.exports = {
 	Plugin,
 	PluginSettingTab,
+	Platform: { isMobile: false },
 	Setting: class {},
 	MarkdownView: class {},
 	TFile: class {},
-	Notice: class {},
+	Notice: class {
+		constructor(message, timeout) {
+			this.message = message;
+			this.timeout = timeout;
+		}
+	},
 	Modal: class {},
 	addIcon() {},
+	removeIcon() {},
 	setIcon() {},
 	normalizePath: (p) => p,
 };

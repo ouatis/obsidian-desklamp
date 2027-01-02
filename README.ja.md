@@ -2,7 +2,7 @@
 
 # Desk Lamp
 
-_部屋の灯りを消して、一つだけ残す。_
+_主灯を消して、小灯を一つだけ。_
 
 [English](./README.md) | [简体中文](./README.zh-CN.md) | **日本語**
 
@@ -82,7 +82,7 @@ Desk Lamp は CodeMirror 6 の `ViewPlugin` で行デコレーションを行い
 npm ci && npm run verify
 ```
 
-`npm run verify` が唯一のゲートです——依存監査、型チェック、lint、実際のエディタ状態に対するエンジンテスト、本番ビルド、そしてバンドルのスモークテストまで。運用ルールは `AGENTS.md` にあります。
+`npm run verify` が唯一のゲートです——依存監査、README チェック、型チェック、lint、実際のエディタ状態に対するエンジンテスト、本番ビルド、そしてバンドルのスモークテストまで。運用ルールは `AGENTS.md` にあります。
 
 作者 [@ouatis](https://github.com/ouatis)。インスピレーション:
 [Stille](https://github.com/michaellee/stille)。リボンアイコン:
