@@ -26,7 +26,21 @@ jobs:
       - name: Verify plugin
         run: npm run verify
       - name: Performance probe
-        run: node --experimental-strip-types test/perf.mjs
+        run: |
+          set -o pipefail
+          out="$(mktemp)"
+          trap 'rm -f "$out"' EXIT
+          status=0
+          node --experimental-strip-types test/perf.mjs | tee "$out" || status=$?
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo "### Desk Lamp performance probe"
+              echo '```text'
+              cat "$out"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"
 
   release:
     needs: verify
