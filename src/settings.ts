@@ -1,5 +1,6 @@
 import {
   App,
+  Platform,
   PluginSettingTab,
   Setting,
   SettingDefinitionItem,
@@ -268,29 +269,33 @@ export class DeskLampSettingTab extends PluginSettingTab {
               defaultValue: DEFAULTS.frontmatterKey,
             },
           },
-          {
-            name: t.sectionStatusBar,
-            searchable: false,
-            render: (setting) => {
-              setting.setName(t.sectionStatusBar).setHeading();
-            },
-          },
-          {
-            name: t.showStatusBar,
-            control: {
-              type: "toggle",
-              key: "showStatusBar",
-              defaultValue: DEFAULTS.showStatusBar,
-            },
-          },
-          {
-            name: t.statusTextName,
-            control: {
-              type: "text",
-              key: "statusText",
-              defaultValue: DEFAULTS.statusText,
-            },
-          },
+          ...(Platform.isMobile
+            ? []
+            : [
+                {
+                  name: t.sectionStatusBar,
+                  searchable: false,
+                  render: (setting: Setting) => {
+                    setting.setName(t.sectionStatusBar).setHeading();
+                  },
+                },
+                {
+                  name: t.showStatusBar,
+                  control: {
+                    type: "toggle" as const,
+                    key: "showStatusBar",
+                    defaultValue: DEFAULTS.showStatusBar,
+                  },
+                },
+                {
+                  name: t.statusTextName,
+                  control: {
+                    type: "text" as const,
+                    key: "statusText",
+                    defaultValue: DEFAULTS.statusText,
+                  },
+                },
+              ]),
         ],
       },
     ];

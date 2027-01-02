@@ -5,6 +5,7 @@ import {
   TFile,
   addIcon,
   normalizePath,
+  removeIcon,
   setIcon,
 } from "obsidian";
 import {
@@ -33,7 +34,6 @@ const LAMP_OFF = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" 
 /* Phosphor "lamp-fill" */
 const LAMP_ON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M246.68,156.4A8,8,0,0,1,240,160H208v32a8,8,0,0,1-16,0V160H136v48h24a8,8,0,0,1,0,16H96a8,8,0,0,1,0-16h24V160H16a8,8,0,0,1-7.35-11.15l48-112A8,8,0,0,1,64,32H192a8,8,0,0,1,7.35,4.85l48,112A8,8,0,0,1,246.68,156.4Z"/></svg>`;
 
-
 /** Status-bar labels from before the UI moved to English. */
 const LEGACY_STATUS_LABELS = new Set(["静一点", "小台灯"]);
 
@@ -51,6 +51,8 @@ export default class DeskLampPlugin extends Plugin {
   private syncTimer: number | null = null;
   private retryTimer: number | null = null;
   private retryCount = 0;
+  /** Documents (main + popout windows) where dl-active has been applied. */
+  private activeDocs = new Set<Document>();
   /** True when this vault had no Desk Lamp data yet; drives the first-run hint. */
   private freshInstall = false;
 
@@ -66,7 +68,7 @@ export default class DeskLampPlugin extends Plugin {
     this.ribbonEl.addClass("dl-ribbon");
     this.paintRibbon();
 
-    this.registerEditorExtension(focusExtension());
+    this.registerEditorExtension(focusExtension(this.initialExtensionConfig()));
 
     this.addCommand({
       id: "toggle",
@@ -81,19 +83,17 @@ export default class DeskLampPlugin extends Plugin {
     this.addCommand({
       id: "diagnose",
       name: this.t.cmdDiagnose,
-      callback: () => this.diagnose(),
+      callback: () => void this.diagnose(),
     });
     this.addSettingTab(new DeskLampSettingTab(this.app, this));
 
     /*
-     * Re-apply the config to every open editor whenever the *set of
-     * editors, or the file under one of them* changes — not when the
-     * text changes. The config depends on the file path (scope rules,
-     * frontmatter), so anything that swaps that path needs a sync.
+     * Re-apply the config to every open editor whenever the set of editors,
+     * a file's path, or its cached frontmatter changes.
      *
-     * editor-change is the one exception, and only because it is when
-     * Obsidian refreshes the metadata cache that frontmatterFlag reads.
-     * It fires per keystroke, so it is debounced rather than direct.
+     * editor-change is debounced as a fallback while typing; metadataCache
+     * and vault rename events handle Properties edits and file moves
+     * immediately.
      */
     this.registerEvent(
       this.app.workspace.on("file-open", () => this.syncAllEditors()),
@@ -107,6 +107,19 @@ export default class DeskLampPlugin extends Plugin {
     this.registerEvent(
       this.app.workspace.on("editor-change", () => this.scheduleSync()),
     );
+    if (this.app.metadataCache && typeof this.app.metadataCache.on === "function") {
+      this.registerEvent(
+        this.app.metadataCache.on("changed", () => this.syncAllEditors()),
+      );
+      this.registerEvent(
+        this.app.metadataCache.on("resolved", () => this.syncAllEditors()),
+      );
+    }
+    if (this.app.vault && typeof this.app.vault.on === "function") {
+      this.registerEvent(
+        this.app.vault.on("rename", () => this.syncAllEditors()),
+      );
+    }
 
     // Re-apply config to every open editor now and on any leaf change.
     this.app.workspace.onLayoutReady(() => {
@@ -137,10 +150,24 @@ export default class DeskLampPlugin extends Plugin {
       window.clearTimeout(this.retryTimer);
       this.retryTimer = null;
     }
-    // Strip anything we put on <body> or editor containers so nothing leaks after disabling.
-    activeDocument.body.classList.remove("dl-title-dim", "dl-active");
-    for (const { view } of this.editorViews()) {
-      view.containerEl.ownerDocument.body.classList.remove("dl-title-dim", "dl-active");
+    if (typeof removeIcon === "function") {
+      removeIcon("dl-lamp-off");
+      removeIcon("dl-lamp-on");
+    }
+    // Strip anything we put on <body> (including popout windows) or editor
+    // containers so nothing leaks after disabling.
+    if (typeof activeDocument !== "undefined" && activeDocument?.body) {
+      activeDocument.body.classList.remove("dl-title-dim", "dl-active");
+    }
+    for (const doc of this.activeDocs) {
+      doc.body?.classList.remove("dl-title-dim", "dl-active");
+    }
+    this.activeDocs.clear();
+    for (const view of this.markdownViews()) {
+      view.containerEl.ownerDocument?.body?.classList.remove(
+        "dl-title-dim",
+        "dl-active",
+      );
       view.containerEl.classList.remove("dl-title-dim");
       view.containerEl.style.removeProperty("--dl-dim");
       view.containerEl.style.removeProperty("--dl-transition");
@@ -221,13 +248,12 @@ export default class DeskLampPlugin extends Plugin {
   }
 
   /**
-   * Adopt the opacity from a sibling focus plugin's data.json, once, so
-   * switching over is not a jump from our default.
+   * Adopt the opacity from a sibling focus plugin's data.json, once, on a
+   * fresh install, so switching over is not a jump from our default.
    *
-   * The explicit flag is required: comparing dimOpacity against the
-   * default cannot distinguish "never touched" from "deliberately set to
-   * the same value", and the second case would silently reset the user's
-   * settings on every launch.
+   * Gated on both `migratedFromStille` and `freshInstall` so an existing
+   * Desk Lamp user with a leftover Stille data file never has their
+   * granularity silently reset, and an empty `{}` file is ignored.
    */
   private async migrateFromStille() {
     if (this.settings.migratedFromStille) return;
@@ -235,15 +261,22 @@ export default class DeskLampPlugin extends Plugin {
     // probe the disk on every start.
     this.settings.migratedFromStille = true;
 
-    const legacy = await this.readStilleSettings();
-    if (!legacy) {
+    if (!this.freshInstall) {
       await this.save();
       return;
     }
-    if (typeof legacy.unfocusedLevel === "number") {
+
+    const legacy = await this.readStilleSettings();
+    const hasOpacity = typeof legacy?.unfocusedLevel === "number";
+    const hasTitle = typeof legacy?.unfocusTitle === "boolean";
+    if (!legacy || (!hasOpacity && !hasTitle)) {
+      await this.save();
+      return;
+    }
+    if (hasOpacity && typeof legacy.unfocusedLevel === "number") {
       this.settings.dimOpacity = clamp01(legacy.unfocusedLevel);
     }
-    if (typeof legacy.unfocusTitle === "boolean") {
+    if (hasTitle && typeof legacy.unfocusTitle === "boolean") {
       this.settings.dimTitle = legacy.unfocusTitle;
     }
     this.settings.granularity = "line"; // the safest default to land on
@@ -268,6 +301,31 @@ export default class DeskLampPlugin extends Plugin {
   }
 
   /* ------------------------------ engine ------------------------------ */
+
+  /**
+   * Initial extension config used before syncAllEditors() pushes the exact
+   * per-file config to a newly created editor. Avoids flashing DEFAULT_CONFIG
+   * opacity/granularity (and avoids flashing dim on scoped vaults).
+   */
+  private initialExtensionConfig(): EngineConfig {
+    const hasPathRules =
+      this.settings.onlyPaths.length > 0 ||
+      this.settings.exceptPaths.length > 0;
+    return {
+      enabled: this.settings.enabled && !hasPathRules,
+      granularity: this.settings.granularity,
+      dimOpacity: clamp01(this.settings.dimOpacity),
+      sectionLevel: Math.min(6, Math.max(1, this.settings.sectionLevel)),
+      keepHeading: this.settings.keepHeading,
+      exemptRich: this.settings.exemptRich,
+      exemptImages: this.settings.exemptImages,
+      exemptCode: this.settings.exemptCode,
+      exemptCallouts: this.settings.exemptCallouts,
+      exemptProperties: this.settings.exemptProperties,
+      transitionMs: Math.max(0, this.settings.transitionMs),
+      dimTitle: this.settings.dimTitle,
+    };
+  }
 
   /**
    * Config for one editor. `filePath` is "" for a leaf with no file — a
@@ -324,32 +382,34 @@ export default class DeskLampPlugin extends Plugin {
     };
   }
 
-  /**
-   * Why the engine is currently dark, or not. Shown in the status bar.
-   *
-   * Scope violations are per-note, so they are deliberately not reported
-   * here: the note you are looking at may be out of scope while others are
-   * not, and a global "blocked" message would be wrong most of the time.
-   */
-  private blockedReason(): string | null {
-    if (!this.settings.enabled) return this.t.notOn;
-    return null;
-  }
-
   private frontmatterFlag(filePath: string): unknown {
-    if (!this.settings.frontmatterKey) return undefined;
+    const key = this.settings.frontmatterKey.trim();
+    if (!key) return undefined;
     const file = this.app.vault.getAbstractFileByPath(normalizePath(filePath));
     if (!(file instanceof TFile)) return undefined;
-    return this.app.metadataCache.getFileCache(file)?.frontmatter?.[
-      this.settings.frontmatterKey
-    ];
+    const fm: Record<string, unknown> | undefined =
+      this.app.metadataCache.getFileCache(file)?.frontmatter;
+    if (!fm) return undefined;
+    if (Object.prototype.hasOwnProperty.call(fm, key)) return fm[key];
+    const lower = key.toLowerCase();
+    for (const k of Object.keys(fm)) {
+      if (k.toLowerCase() === lower) return fm[k];
+    }
+    return undefined;
+  }
+
+  private markdownViews(): MarkdownView[] {
+    const out: MarkdownView[] = [];
+    for (const leaf of this.app.workspace.getLeavesOfType("markdown")) {
+      const view = leaf.view;
+      if (view instanceof MarkdownView) out.push(view);
+    }
+    return out;
   }
 
   private editorViews(): Array<{ view: MarkdownView; cm: unknown }> {
     const out: Array<{ view: MarkdownView; cm: unknown }> = [];
-    for (const leaf of this.app.workspace.getLeavesOfType("markdown")) {
-      const view = leaf.view;
-      if (!(view instanceof MarkdownView)) continue;
+    for (const view of this.markdownViews()) {
       const cm = (view.editor as unknown as { cm?: unknown })?.cm;
       if (cm) out.push({ view, cm });
     }
@@ -358,16 +418,16 @@ export default class DeskLampPlugin extends Plugin {
 
   /**
    * A newly opened note's CodeMirror instance may not exist yet at the
-   * moment the event fires, so a first pass can silently find nothing.
-   * Retry briefly to cover that window; without it the note stays lit
-   * until the next edit.
+   * moment the event fires, so a first pass can find a MarkdownView whose
+   * `editor.cm` is still absent. Retry briefly to cover that window; without
+   * it the note stays lit until the next edit.
    */
   private syncAllEditors() {
     let pending = 0;
-    for (const { view, cm } of this.editorViews()) {
+    for (const view of this.markdownViews()) {
       const cfg = this.configFor(view.file?.path ?? "");
-      const dimTitle =
-        cfg.enabled && cfg.dimTitle && view.getMode?.() !== "preview";
+      const isPreview = view.getMode?.() === "preview";
+      const dimTitle = cfg.enabled && cfg.dimTitle && !isPreview;
       view.containerEl.classList.toggle("dl-title-dim", dimTitle);
       if (dimTitle) {
         view.containerEl.style.setProperty("--dl-dim", String(cfg.dimOpacity));
@@ -378,6 +438,12 @@ export default class DeskLampPlugin extends Plugin {
       } else {
         view.containerEl.style.removeProperty("--dl-dim");
         view.containerEl.style.removeProperty("--dl-transition");
+      }
+      if (isPreview) continue;
+      const cm = (view.editor as unknown as { cm?: unknown })?.cm;
+      if (!cm) {
+        pending++;
+        continue;
       }
       try {
         applyConfigTo(cm as Parameters<typeof applyConfigTo>[0], cfg);
@@ -419,11 +485,18 @@ export default class DeskLampPlugin extends Plugin {
   }
 
   private paintBodyClasses() {
-    const docs = new Set<Document>([activeDocument]);
-    for (const { view } of this.editorViews()) {
-      docs.add(view.containerEl.ownerDocument);
+    if (typeof activeDocument !== "undefined" && activeDocument?.body) {
+      this.activeDocs.add(activeDocument);
     }
-    for (const doc of docs) {
+    for (const view of this.markdownViews()) {
+      const doc = view.containerEl?.ownerDocument;
+      if (doc?.body) this.activeDocs.add(doc);
+    }
+    for (const doc of [...this.activeDocs]) {
+      if (!doc.body || doc.defaultView?.closed) {
+        this.activeDocs.delete(doc);
+        continue;
+      }
       doc.body.classList.toggle("dl-active", this.settings.enabled);
     }
   }
@@ -445,18 +518,25 @@ export default class DeskLampPlugin extends Plugin {
    * the plugin "does nothing" the cause is always in one of these steps,
    * and without this the user has no way to tell which.
    */
-  private diagnose() {
+  private async diagnose() {
     const t = this.t;
     const lines: string[] = [];
     const leaf = this.app.workspace.getActiveViewOfType(MarkdownView);
     const file = leaf?.file?.path ?? t.diagNoNote;
+    const opacity = clamp01(this.settings.dimOpacity);
 
     lines.push(t.diagPlugin(this.manifest.version));
     lines.push(t.diagMasterSwitch(this.settings.enabled));
     lines.push(t.diagGranularity(this.gLabel(this.settings.granularity)));
-    lines.push(t.diagOpacity(this.settings.dimOpacity));
+    lines.push(t.diagOpacity(opacity));
     lines.push(t.diagCurrentNote(file));
 
+    let inScope = true;
+    const scopeRules = {
+      onlyPaths: this.settings.onlyPaths,
+      exceptPaths: this.settings.exceptPaths,
+      frontmatterKey: this.settings.frontmatterKey,
+    };
     if (leaf?.file) {
       const fm = this.frontmatterFlag(leaf.file.path);
       lines.push(
@@ -465,15 +545,10 @@ export default class DeskLampPlugin extends Plugin {
           fm === undefined ? t.diagNone : JSON.stringify(fm),
         ),
       );
-      const inScope = pathInScope(
-        leaf.file.path,
-        {
-          onlyPaths: this.settings.onlyPaths,
-          exceptPaths: this.settings.exceptPaths,
-          frontmatterKey: this.settings.frontmatterKey,
-        },
-        fm,
-      );
+      inScope = pathInScope(leaf.file.path, scopeRules, fm);
+      lines.push(t.diagInScope(inScope));
+    } else if (leaf) {
+      inScope = pathlessLeafInScope(scopeRules);
       lines.push(t.diagInScope(inScope));
     } else {
       lines.push(t.diagNoMarkdown);
@@ -494,7 +569,21 @@ export default class DeskLampPlugin extends Plugin {
     }
     lines.push(t.diagDimmedLines(dimmed));
 
-    const reason = this.blockedReason();
+    let reason: string | null = null;
+    if (!this.settings.enabled) {
+      reason = t.notOn;
+    } else if (!leaf) {
+      reason = t.diagReasonNoEditor;
+    } else if (leaf.getMode?.() === "preview") {
+      reason = t.diagReasonReadingView;
+    } else if (!inScope) {
+      reason = t.diagReasonOutOfScope;
+    } else if (opacity >= 1) {
+      reason = t.diagReasonFullOpacity;
+    } else if (editors.length === 0) {
+      reason = t.diagReasonNoEditor;
+    }
+
     const verdict = reason ? t.diagVerdictBlocked(reason) : t.diagVerdictOk;
     lines.push(verdict);
 
@@ -502,9 +591,13 @@ export default class DeskLampPlugin extends Plugin {
     // The verdict goes to the Notice; the full chain goes to the clipboard
     // so it can be pasted straight into an issue report. Plugin guidelines
     // ask plugins to avoid logging to the console.
-    if (navigator.clipboard) {
-      void navigator.clipboard.writeText(text).catch(() => {});
-      new Notice(verdict + t.diagCopied, 8000);
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      try {
+        await navigator.clipboard.writeText(text);
+        new Notice(verdict + t.diagCopied, 8000);
+      } catch {
+        new Notice(verdict + t.diagCopyFailed, 8000);
+      }
     } else {
       new Notice(verdict, 8000);
     }

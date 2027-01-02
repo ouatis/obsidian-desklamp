@@ -6,6 +6,10 @@
  * "un-dim" rule to keep in sync.
  */
 
+body.dl-active .cm-editor .cm-line {
+	transition: opacity var(--dl-transition, 140ms) ease;
+}
+
 body.dl-active .cm-editor .dl-dim {
 	opacity: var(--dl-dim, 0.3);
 	transition: opacity var(--dl-transition, 140ms) ease;
@@ -109,11 +113,13 @@ body.dl-active .cm-editor .dl-dim {
 	margin: 4px 0 0;
 }
 
-.dl-settings > .setting-item {
+.dl-settings > .setting-item,
+.dl-settings > .setting-items > .setting-item {
 	padding: 12px 0;
 }
 
-.dl-settings > .setting-item.mod-heading {
+.dl-settings > .setting-item.mod-heading,
+.dl-settings > .setting-items > .setting-item.mod-heading {
 	padding-top: 24px;
 }
 
@@ -146,7 +152,8 @@ body.dl-active .cm-editor .dl-dim {
 }
 
 @container (max-width: 420px) {
-	.dl-settings > .setting-item:not(.mod-heading) {
+	.dl-settings > .setting-item:not(.mod-heading),
+	.dl-settings > .setting-items > .setting-item:not(.mod-heading) {
 		align-items: stretch;
 		flex-direction: column;
 		gap: 12px;
@@ -165,6 +172,7 @@ body.dl-active .cm-editor .dl-dim {
 
 /* Respect the OS-level motion preference. */
 @media (prefers-reduced-motion: reduce) {
+	body.dl-active .cm-editor .cm-line,
 	body.dl-active .cm-editor .dl-dim,
 	.dl-title-dim .view-header-title,
 	.dl-title-dim .inline-title,

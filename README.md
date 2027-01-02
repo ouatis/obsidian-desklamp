@@ -69,7 +69,7 @@ Desk Lamp uses a CodeMirror 6 `ViewPlugin` with line decorations, recomputing th
 npm ci && npm run verify
 ```
 
-`npm run verify` runs dependency audit, typecheck, lint, engine tests against real editor state, production build, and bundle smoke test. Conventions live in `AGENTS.md`.
+`npm run verify` runs dependency audit, README checks, typecheck, lint, engine tests against real editor state, production build, and bundle smoke test. Conventions live in `AGENTS.md`.
 
 ## License
 

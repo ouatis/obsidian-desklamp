@@ -5,6 +5,7 @@ import {
   Facet,
   RangeSetBuilder,
   type Extension,
+  type Text,
 } from "@codemirror/state";
 import {
   Decoration,
@@ -13,6 +14,7 @@ import {
   type DecorationSet,
   type ViewUpdate,
 } from "@codemirror/view";
+import type { SyntaxNode, Tree } from "@lezer/common";
 
 /* ------------------------------------------------------------------ *
  * Desk Lamp — focus engine
@@ -46,7 +48,7 @@ export interface EngineConfig {
   exemptProperties: boolean;
   /** Animate opacity changes (ms; 0 = off). */
   transitionMs: number;
-  /** Dim the file name / tab title as well. */
+  /** Dim the file name / inline title as well. */
   dimTitle: boolean;
 }
 
@@ -85,7 +87,7 @@ function cfgOf(state: EditorState): EngineConfig {
  * Lezer's markdown parser (the one test/engine.test.mjs runs) emits blocks:
  *   "# Title"      -> ATXHeading1 .. ATXHeading6
  *   "Title\n=====" -> SetextHeading1 / SetextHeading2
- *   ListItem, FencedCode, Blockquote
+ *   ListItem, FencedCode, CodeBlock, Blockquote
  *
  * Obsidian's editor emits none of those. Its tree wraps each line in one
  * node named after the line's classes, joined with "_" (recorded from
@@ -101,47 +103,175 @@ function cfgOf(state: EditorState): EngineConfig {
  * section mode lit the whole note, and paragraph mode ran across list
  * items, headings and code.
  *
- * A Setext heading spans two lines, so both of its lines report the level.
+ * A Setext heading spans two (or more) lines, so headingSpanAt() returns
+ * both its level and the full [firstLine, lastLine] range.
  */
+const LEZER_HEADING_RE = /^(ATX|Setext)Heading([1-6])$/;
+const HYPERMD_HEADING_RE = /(?:^|_)HyperMD-header(-line)?-([1-6])(?:_|$)/;
 const HEADING_RE =
   /^(?:ATX|Setext)Heading([1-6])$|(?:^|_)HyperMD-header(?:-line)?-([1-6])(?:_|$)/;
 const ATX_RE = /^ {0,3}(#{1,6})(?:[ \t]+.*|[ \t]*)$/;
+const SETEXT_UNDERLINE_RE = /^ {0,3}(=+|-+)[ \t]*$/;
 /** Blocks whose lines keep their own rhythm and never continue a paragraph. */
 const OWN_RHYTHM_RE =
-  /^(?:FencedCode|Blockquote)$|(?:^|_)HyperMD-(?:codeblock|quote|frontmatter)(?:_|$)/;
+  /^(?:FencedCode|CodeBlock|Blockquote)$|(?:^|_)HyperMD-(?:codeblock|quote|frontmatter)(?:_|$)/;
 /** An Obsidian list line; the lines that continue an item also say nobullet. */
 const LIST_LINE_RE = /(?:^|_)HyperMD-list-line(?:_|$)/;
 const NO_BULLET_RE = /(?:^|_)HyperMD-list-line-nobullet(?:_|$)/;
+const HYPERMD_FM_RE = /(?:^|_)HyperMD-frontmatter(?:_|$)/;
 
-function headingLevelAt(state: EditorState, lineNo: number): number {
-  const line = state.doc.line(lineNo);
-  const tree = syntaxTree(state);
-  if (line.to <= tree.length) {
-    // Resolve inside the line, biased to the end, so the underline of a
-    // Setext heading resolves into the heading node rather than to the
-    // following sibling.
-    const node = tree.resolveInner(line.to, -1);
-    for (let n: typeof node | null = node; n; n = n.parent) {
-      const m = HEADING_RE.exec(n.name);
-      if (m) return Number(m[1] ?? m[2]);
-    }
-    return 0;
-  }
-  const atx = ATX_RE.exec(line.text);
-  return atx ? atx[1].length : 0;
+interface HeadingSpan {
+  level: number;
+  firstLine: number;
+  lastLine: number;
 }
 
-/** Lines that visually continue the paragraph containing `lineNo`. */
-function isContinuation(state: EditorState, lineNo: number): boolean {
-	const line = state.doc.line(lineNo);
-	if (line.text.trim() === "") return false;
-	if (headingLevelAt(state, lineNo) > 0) return false;
-	const inner = syntaxTree(state).resolveInner(line.to, -1);
-	for (let n: typeof inner | null = inner; n; n = n.parent) {
-		// Code fences, block quotes and frontmatter own their own rhythm.
-		if (OWN_RHYTHM_RE.test(n.name)) return false;
-	}
-	return true;
+function hyperMdHeadingInfo(
+  doc: Text,
+  tree: Tree,
+  lineNo: number,
+): { level: number; isUnderline: boolean } | null {
+  const line = doc.line(lineNo);
+  if (line.to > tree.length) return null;
+  const node = tree.resolveInner(line.to, -1);
+  for (let n: SyntaxNode | null = node; n; n = n.parent) {
+    const m = HYPERMD_HEADING_RE.exec(n.name);
+    if (m) return { level: Number(m[2]), isUnderline: Boolean(m[1]) };
+  }
+  return null;
+}
+
+function headingSpanAt(state: EditorState, lineNo: number): HeadingSpan | null {
+  const doc = state.doc;
+  const line = doc.line(lineNo);
+  const tree = syntaxTree(state);
+  if (line.to <= tree.length) {
+    const node = tree.resolveInner(line.to, -1);
+    for (let n: SyntaxNode | null = node; n; n = n.parent) {
+      const lm = LEZER_HEADING_RE.exec(n.name);
+      if (lm) {
+        const level = Number(lm[2]);
+        if (lm[1] === "Setext") {
+          const firstLine = doc.lineAt(n.from).number;
+          const lastLine = doc.lineAt(Math.max(n.from, n.to - 1)).number;
+          return { level, firstLine, lastLine };
+        }
+        return { level, firstLine: lineNo, lastLine: lineNo };
+      }
+      const hm = HYPERMD_HEADING_RE.exec(n.name);
+      if (hm) {
+        const level = Number(hm[2]);
+        const isUnderline = Boolean(hm[1]);
+        if (isUnderline) {
+          let firstLine = lineNo;
+          while (firstLine > 1) {
+            const prev = hyperMdHeadingInfo(doc, tree, firstLine - 1);
+            if (!prev || prev.level !== level || prev.isUnderline) break;
+            if (ATX_RE.test(doc.line(firstLine - 1).text)) break;
+            firstLine--;
+          }
+          return { level, firstLine, lastLine: lineNo };
+        }
+        if (ATX_RE.test(line.text)) {
+          return { level, firstLine: lineNo, lastLine: lineNo };
+        }
+        let lastLine = lineNo;
+        let foundUnderline = false;
+        for (let l = lineNo + 1; l <= doc.lines; l++) {
+          const info = hyperMdHeadingInfo(doc, tree, l);
+          if (!info || info.level !== level) break;
+          if (info.isUnderline) {
+            lastLine = l;
+            foundUnderline = true;
+            break;
+          }
+          if (ATX_RE.test(doc.line(l).text)) break;
+        }
+        let firstLine = lineNo;
+        if (foundUnderline) {
+          while (firstLine > 1) {
+            const prev = hyperMdHeadingInfo(doc, tree, firstLine - 1);
+            if (!prev || prev.level !== level || prev.isUnderline) break;
+            if (ATX_RE.test(doc.line(firstLine - 1).text)) break;
+            firstLine--;
+          }
+        }
+        return { level, firstLine, lastLine };
+      }
+    }
+    return null;
+  }
+  const atx = ATX_RE.exec(line.text);
+  if (atx) return { level: atx[1].length, firstLine: lineNo, lastLine: lineNo };
+  // Setext fallback beyond the incremental parse frontier.
+  const u = SETEXT_UNDERLINE_RE.exec(line.text);
+  if (u && lineNo > 1 && doc.line(lineNo - 1).text.trim() !== "") {
+    return {
+      level: u[1][0] === "=" ? 1 : 2,
+      firstLine: lineNo - 1,
+      lastLine: lineNo,
+    };
+  }
+  if (line.text.trim() !== "" && lineNo < doc.lines) {
+    const nextU = SETEXT_UNDERLINE_RE.exec(doc.line(lineNo + 1).text);
+    if (nextU) {
+      return {
+        level: nextU[1][0] === "=" ? 1 : 2,
+        firstLine: lineNo,
+        lastLine: lineNo + 1,
+      };
+    }
+  }
+  return null;
+}
+
+interface LineStructure {
+  continuation: boolean;
+  listKind: "lezer" | "item" | "continuation" | null;
+  listFrom: number | null;
+}
+
+/**
+ * Single-pass inspection of a line's syntax-tree ancestors: avoids calling
+ * tree.resolveInner() three separate times per line in paragraph/sentence scans.
+ */
+function inspectLine(
+  doc: Text,
+  tree: Tree,
+  lineNo: number,
+): LineStructure {
+  const line = doc.line(lineNo);
+  if (line.text.trim() === "") {
+    return { continuation: false, listKind: null, listFrom: null };
+  }
+  if (line.to <= tree.length) {
+    const node = tree.resolveInner(line.to, -1);
+    let isHeading = false;
+    let isOwnRhythm = false;
+    let listKind: LineStructure["listKind"] = null;
+    let listFrom: number | null = null;
+    for (let n: SyntaxNode | null = node; n; n = n.parent) {
+      const name = n.name;
+      if (!isHeading && HEADING_RE.test(name)) isHeading = true;
+      if (!isOwnRhythm && OWN_RHYTHM_RE.test(name)) isOwnRhythm = true;
+      if (listKind === null) {
+        if (name === "ListItem") {
+          listKind = "lezer";
+          listFrom = n.from;
+        } else if (LIST_LINE_RE.test(name)) {
+          listKind = NO_BULLET_RE.test(name) ? "continuation" : "item";
+          listFrom = line.from;
+        }
+      }
+    }
+    return {
+      continuation: !isHeading && !isOwnRhythm,
+      listKind,
+      listFrom,
+    };
+  }
+  const isHeading = ATX_RE.test(line.text);
+  return { continuation: !isHeading, listKind: null, listFrom: null };
 }
 
 /**
@@ -149,46 +279,41 @@ function isContinuation(state: EditorState, lineNo: number): boolean {
  * outside any list. Two lines light together only when this identity
  * matches, so one bullet is one focus unit — in a long checklist, the item
  * being written stays lit and every other item dims.
- *
- * Lezer: the innermost ListItem node's start offset. Obsidian has no node
- * that spans an item: a bullet line starts one and the nobullet lines
- * under it continue it, so the identity is where that bullet line starts
- * (or where the run of continuation lines starts, if no bullet heads it).
  */
-function listItemIdentity(state: EditorState, lineNo: number): number | null {
-	const tree = syntaxTree(state);
-	let run: number | null = null;
-	for (let l = lineNo; l >= 1; l--) {
-		const line = state.doc.line(l);
-		const node = tree.resolveInner(line.to, -1);
-		let kind: "item" | "continuation" | null = null;
-		for (let n: typeof node | null = node; n; n = n.parent) {
-			if (n.name === "ListItem") return n.from;
-			if (LIST_LINE_RE.test(n.name)) {
-				kind = NO_BULLET_RE.test(n.name) ? "continuation" : "item";
-				break;
-			}
-		}
-		if (kind === "item") return line.from;
-		if (kind === null) return run;
-		run = line.from;
-	}
-	return run;
+function listItemIdentityFrom(
+  doc: Text,
+  tree: Tree,
+  lineNo: number,
+  info?: LineStructure,
+): number | null {
+  const cur = info ?? inspectLine(doc, tree, lineNo);
+  if (cur.listKind === "lezer" || cur.listKind === "item") return cur.listFrom;
+  if (cur.listKind === null) return null;
+  let run = cur.listFrom;
+  for (let l = lineNo - 1; l >= 1; l--) {
+    const prev = inspectLine(doc, tree, l);
+    if (prev.listKind === "lezer" || prev.listKind === "item") {
+      return prev.listFrom;
+    }
+    if (prev.listKind === null) return run;
+    run = prev.listFrom;
+  }
+  return run;
 }
 
 /**
- * Whether `lineNo` may join `anchor` as one focus unit: it must continue
- * the paragraph (non-blank, no heading, no fence/quote) and live in the
- * same list item. A caret on a blank line has no unit of its own (identity
- * null) and will not pull a neighbouring list in.
+ * Whether `lineNo` may join an anchor that is already known to be a
+ * continuation line with list identity `anchorId`.
  */
-function joinsUnit(
-	state: EditorState,
-	lineNo: number,
-	anchor: number,
+function joinsAnchor(
+  doc: Text,
+  tree: Tree,
+  lineNo: number,
+  anchorId: number | null,
 ): boolean {
-	if (!isContinuation(state, lineNo)) return false;
-	return listItemIdentity(state, lineNo) === listItemIdentity(state, anchor);
+  const info = inspectLine(doc, tree, lineNo);
+  if (!info.continuation) return false;
+  return listItemIdentityFrom(doc, tree, lineNo, info) === anchorId;
 }
 
 /** Image file extensions Obsidian renders as images in wikilink embeds. */
@@ -203,69 +328,229 @@ const CODE_NODE_RE =
 /** Blockquotes and callouts as named by Lezer and by Obsidian's editor. */
 const QUOTE_NODE_RE = /^Blockquote$|(?:^|_)HyperMD-quote(?:_|$)/;
 
+function isEscapedAt(text: string, index: number): boolean {
+  let bs = 0;
+  for (let i = index - 1; i >= 0 && text[i] === "\\"; i--) bs++;
+  return bs % 2 === 1;
+}
+
+function findUnescapedDoubleDollar(text: string, startIndex = 0): number {
+  for (let i = startIndex; i < text.length - 1; i++) {
+    if (text[i] === "$" && text[i + 1] === "$" && !isEscapedAt(text, i)) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+function countQuoteDepth(text: string): { depth: number; rest: string } {
+  let i = 0;
+  let depth = 0;
+  while (i < text.length) {
+    let j = i;
+    while (j < text.length && (text[j] === " " || text[j] === "\t")) j++;
+    if (text[j] === ">") {
+      depth++;
+      i = j + 1;
+      continue;
+    }
+    break;
+  }
+  return { depth, rest: text.slice(i) };
+}
+
 /**
  * Last line of the frontmatter block, or 0 when the note has none.
  *
- * Obsidian's tree names the block, but Lezer's parser (used by the tests and
- * by the plain editor) does not parse frontmatter at all, so this reads the
- * delimiters from the text: `---` on line 1 closed by `---` or `...`.
+ * Uses Obsidian's HyperMD-frontmatter nodes when present; otherwise reads
+ * `---` on line 1 closed by `---` or `...` while rejecting plain prose
+ * between two horizontal rules so a leading `---` never exempts the whole
+ * document.
  */
-function frontmatterEndLine(state: EditorState): number {
-  if (state.doc.lines < 2) return 0;
-  if (!/^---\s*$/.test(state.doc.line(1).text)) return 0;
-  for (let n = 2; n <= state.doc.lines; n++) {
-    if (/^(?:---|\.\.\.)\s*$/.test(state.doc.line(n).text)) return n;
+function computeFrontmatterEnd(doc: Text, tree: Tree): number {
+  if (doc.lines < 2) return 0;
+  const line1 = doc.line(1);
+  if (!/^\uFEFF?---[ \t]*$/.test(line1.text)) return 0;
+
+  // Prefer Obsidian's own frontmatter parse when available.
+  if (line1.to <= tree.length) {
+    const node = tree.resolveInner(line1.to, -1);
+    let isHyperMdFm = false;
+    for (let n: SyntaxNode | null = node; n; n = n.parent) {
+      if (HYPERMD_FM_RE.test(n.name)) {
+        isHyperMdFm = true;
+        break;
+      }
+    }
+    if (isHyperMdFm) {
+      for (let n = 2; n <= doc.lines; n++) {
+        if (/^(?:---|\.\.\.)[ \t]*$/.test(doc.line(n).text)) return n;
+      }
+      return 0;
+    }
+  }
+
+  let hasMappingKey = false;
+  for (let n = 2; n <= doc.lines; n++) {
+    const text = doc.line(n).text;
+    if (/^(?:---|\.\.\.)[ \t]*$/.test(text)) {
+      return n === 2 || hasMappingKey ? n : 0;
+    }
+    const trimmed = text.trim();
+    if (trimmed === "" || trimmed.startsWith("#")) continue;
+    // Indented lines (block scalars, nested keys, list items) and top-level
+    // YAML list items are valid inside a frontmatter mapping.
+    if (/^[ \t]/.test(text) || /^-[ \t]/.test(text) || text === "-") continue;
+    if (/^[^:\s][^:]*:(?:[ \t]|$)/.test(text)) {
+      hasMappingKey = true;
+      continue;
+    }
+    // Unindented line with no YAML key: this is prose after a horizontal rule.
+    return 0;
   }
   return 0;
 }
 
+interface DocScanCache {
+  frontmatterEnd: number;
+  scannedTo: number;
+  inMath: boolean;
+  mathQuoteDepth: number;
+  fenceChar: string;
+  fenceLen: number;
+  fenceQuoteDepth: number;
+  mathLines: Set<number>;
+  codeFenceLines: Set<number>;
+}
+
+const docScanCache = new WeakMap<Text, DocScanCache>();
+
 /**
- * 1-based line numbers belonging to display-math blocks (`$$...$$`),
- * covering both single-line `$$a = b$$` and multi-line fenced blocks
- * while ignoring `$$` inside fenced code blocks.
+ * Incrementally scan (and cache per immutable CM6 Text) display-math blocks
+ * (`$$...$$`) and fenced code blocks up to `maxLine`.
+ *
+ * Keying on `state.doc` makes cursor movement and scrolling O(1), while
+ * tracking fence quote depth and inline backtick runs prevents inline
+ * ```` ```code``` ```` or `$$x^2$$ ^eq1` from locking state open.
  */
-function displayMathLines(state: EditorState, maxLine: number): Set<number> {
-  const out = new Set<number>();
-  let inMath = false;
-  let fenceChar = "";
-  let fenceLen = 0;
+function scanDocUpTo(state: EditorState, maxLine: number): DocScanCache {
+  const doc = state.doc;
+  const target = Math.min(maxLine, doc.lines);
+  let cache = docScanCache.get(doc);
+  if (!cache) {
+    cache = {
+      frontmatterEnd: computeFrontmatterEnd(doc, syntaxTree(state)),
+      scannedTo: 0,
+      inMath: false,
+      mathQuoteDepth: 0,
+      fenceChar: "",
+      fenceLen: 0,
+      fenceQuoteDepth: 0,
+      mathLines: new Set<number>(),
+      codeFenceLines: new Set<number>(),
+    };
+    docScanCache.set(doc, cache);
+  }
+  if (cache.scannedTo >= target) return cache;
 
-  for (let n = 1; n <= maxLine; n++) {
-    const trimmed = state.doc
-      .line(n)
-      .text.replace(/^\s*(?:>\s*)+/, "")
-      .trim();
-    if (!inMath) {
-      const fm = /^(`{3,}|~{3,})/.exec(trimmed);
-      if (fm) {
-        if (!fenceChar) {
-          fenceChar = fm[1][0];
-          fenceLen = fm[1].length;
-        } else if (
-          fm[1][0] === fenceChar &&
-          fm[1].length >= fenceLen &&
-          trimmed === fm[1]
-        ) {
-          fenceChar = "";
-          fenceLen = 0;
-        }
-        continue;
-      }
-      if (fenceChar) continue;
-    }
+  const startLine = cache.scannedTo + 1;
+  const iter = doc.iterLines(startLine, target + 1);
+  let n = startLine;
+  while (!iter.next().done) {
+    const raw = iter.value;
 
-    if (trimmed.startsWith("$$")) {
-      out.add(n);
-      const closesOnSameLine = trimmed.length > 2 && trimmed.endsWith("$$");
-      if (!closesOnSameLine) inMath = !inMath;
+    // Fast path: when outside both fence and display math, a line containing
+    // none of `$`, `` ` ``, or `~` cannot open either block.
+    if (
+      !cache.inMath &&
+      !cache.fenceChar &&
+      !raw.includes("$") &&
+      !raw.includes("`") &&
+      !raw.includes("~")
+    ) {
+      n++;
       continue;
     }
-    if (inMath) {
-      out.add(n);
-      if (trimmed.endsWith("$$")) inMath = false;
+
+    const { depth: quoteDepth, rest } = countQuoteDepth(raw);
+    const trimmed = rest.trim();
+
+    if (cache.fenceChar && cache.fenceQuoteDepth > 0 && quoteDepth < cache.fenceQuoteDepth) {
+      cache.fenceChar = "";
+      cache.fenceLen = 0;
+      cache.fenceQuoteDepth = 0;
     }
+    if (cache.inMath && cache.mathQuoteDepth > 0 && quoteDepth < cache.mathQuoteDepth) {
+      cache.inMath = false;
+      cache.mathQuoteDepth = 0;
+    }
+
+    if (!cache.inMath) {
+      const fm = /^(`{3,}|~{3,})(.*)$/.exec(trimmed);
+      if (fm) {
+        const ch = fm[1][0];
+        const len = fm[1].length;
+        const tail = fm[2];
+        if (!cache.fenceChar) {
+          // A backtick info string cannot contain backticks (CommonMark):
+          // ```` ```inline``` ```` on one line is inline code, not a fence.
+          if (!(ch === "`" && tail.includes("`"))) {
+            cache.fenceChar = ch;
+            cache.fenceLen = len;
+            cache.fenceQuoteDepth = quoteDepth;
+            cache.codeFenceLines.add(n);
+            n++;
+            continue;
+          }
+        } else if (
+          quoteDepth === cache.fenceQuoteDepth &&
+          ch === cache.fenceChar &&
+          len >= cache.fenceLen &&
+          tail.trim() === ""
+        ) {
+          cache.codeFenceLines.add(n);
+          cache.fenceChar = "";
+          cache.fenceLen = 0;
+          cache.fenceQuoteDepth = 0;
+          n++;
+          continue;
+        }
+      }
+      if (cache.fenceChar) {
+        cache.codeFenceLines.add(n);
+        n++;
+        continue;
+      }
+    }
+
+    if (!cache.inMath && trimmed.startsWith("$$")) {
+      cache.mathLines.add(n);
+      // Allow trailing Obsidian block IDs (`$$x^2$$ ^eq1`) or spaces on a
+      // single-line display-math block without leaving inMath open.
+      const closesOnSameLine = findUnescapedDoubleDollar(trimmed, 2) !== -1;
+      if (!closesOnSameLine) {
+        cache.inMath = true;
+        cache.mathQuoteDepth = quoteDepth;
+      }
+      n++;
+      continue;
+    }
+
+    if (cache.inMath) {
+      cache.mathLines.add(n);
+      if (
+        quoteDepth === cache.mathQuoteDepth &&
+        findUnescapedDoubleDollar(trimmed, 0) !== -1
+      ) {
+        cache.inMath = false;
+        cache.mathQuoteDepth = 0;
+      }
+    }
+    n++;
   }
-  return out;
+
+  cache.scannedTo = target;
+  return cache;
 }
 
 /** Lines whose content should never be dimmed, per the enabled exemptions. */
@@ -273,10 +558,10 @@ function isExemptLine(
   state: EditorState,
   lineNo: number,
   cfg: EngineConfig,
-  frontmatterEnd: number,
-  displayMath: ReadonlySet<number>,
+  scan: DocScanCache,
 ): boolean {
-  const text = state.doc.line(lineNo).text;
+  const line = state.doc.line(lineNo);
+  const text = line.text;
 
   if (cfg.exemptRich) {
     // Non-image embeds only (`![[note]]`, `![[file.pdf]]`): plain wikilinks
@@ -284,7 +569,7 @@ function isExemptLine(
     if (/^\s*!\[\[[^\]]+\]\]\s*$/.test(text) && !WIKILINK_IMAGE_RE.test(text)) {
       return true;
     }
-    if (displayMath.has(lineNo)) return true; // display math (single & multi-line)
+    if (scan.mathLines.has(lineNo)) return true; // display math (single & multi-line)
     if (/^\s*\|.*\|\s*$/.test(text)) return true; // table row
     // Inline math ($...$) is intentionally not exempted: in Markdown a whole
     // paragraph is one line, so exempting inline variables lights up entire
@@ -292,23 +577,40 @@ function isExemptLine(
   }
 
   if (cfg.exemptImages && IMAGE_RE.test(text)) return true;
-  if (cfg.exemptProperties && frontmatterEnd > 0 && lineNo <= frontmatterEnd) {
+  if (
+    cfg.exemptProperties &&
+    scan.frontmatterEnd > 0 &&
+    lineNo <= scan.frontmatterEnd
+  ) {
     return true;
   }
 
   if (cfg.exemptCode || cfg.exemptCallouts) {
-    const line = state.doc.line(lineNo);
     const tree = syntaxTree(state);
     if (line.to <= tree.length) {
-      // Resolve at the line's start, not its end: the Lezer tree carries the
-      // block *past* this line's end (an LF also ends a paragraph here), so
-      // resolving at line.to lands in the next block and the blockquote or
-      // fence that actually owns this line is never seen.
-      const inner = tree.resolveInner(line.from, 1);
-      for (let n: typeof inner | null = inner; n; n = n.parent) {
+      // Probe at the first non-whitespace character so indented code blocks
+      // and list-nested fences/blockquotes resolve inside the block node
+      // rather than on leading indentation belonging to Document/ListItem.
+      const lead = text.length - text.trimStart().length;
+      const probe = line.from + lead;
+      const bias = probe < line.to ? 1 : -1;
+      const inner = tree.resolveInner(probe, bias);
+      for (let n: SyntaxNode | null = inner; n; n = n.parent) {
         if (cfg.exemptCode && CODE_NODE_RE.test(n.name)) return true;
         if (cfg.exemptCallouts && QUOTE_NODE_RE.test(n.name)) return true;
       }
+      // Also check line.from for blank lines inside fences/blockquotes.
+      if (lead > 0) {
+        const atStart = tree.resolveInner(line.from, 1);
+        for (let n: SyntaxNode | null = atStart; n; n = n.parent) {
+          if (cfg.exemptCode && CODE_NODE_RE.test(n.name)) return true;
+          if (cfg.exemptCallouts && QUOTE_NODE_RE.test(n.name)) return true;
+        }
+      }
+    } else {
+      // Fallback beyond the incremental parse frontier.
+      if (cfg.exemptCode && scan.codeFenceLines.has(lineNo)) return true;
+      if (cfg.exemptCallouts && /^\s*>/.test(text)) return true;
     }
   }
 
@@ -321,6 +623,8 @@ function isExemptLine(
  * what keeps "Mr." and "3.14" from splitting.
  */
 const SENTENCE_END = /[.!?。！？…]/;
+const CLOSING_PUNCT = /["'”’」』）)\]】》]/;
+const MARKDOWN_INLINE_CLOSER = /[*_`~]/;
 
 /**
  * How far back to look for the word a period belongs to. The abbreviation
@@ -375,9 +679,11 @@ export function sentenceBoundaries(text: string): number[] {
 
     // A CJK terminator ends the sentence without needing trailing whitespace.
     let cjk = /[。！？…]/.test(ch);
+    let isEllipsis = false;
 
     // An ellipsis is one boundary, not three.
     if (ch === "." && text[i + 1] === "." && text[i + 2] === ".") {
+      isEllipsis = true;
       i += 2;
       // Keep consuming dots in a run like "......".
       while (text[i + 1] === ".") i++;
@@ -391,30 +697,70 @@ export function sentenceBoundaries(text: string): number[] {
 
     const next = text[i + 1];
     const nextIsEnd = next === undefined || /\s/.test(next);
-    const nextIsCloser = next !== undefined && /["'”’」』）)\]】》]/.test(next);
-    if (!cjk && !nextIsEnd && !nextIsCloser) continue;
+    const nextIsCloser = next !== undefined && CLOSING_PUNCT.test(next);
 
-    // Guard against abbreviations: "Mr." / "e.g." only count when the
-    // token before the dot is a known short form.
-    if (ch === ".") {
-      // Only the token immediately before the dot matters, so reading a
-      // fixed-size tail is equivalent to reading the whole prefix — but it
-      // keeps this O(n) instead of O(n²). Slicing the entire prefix on
-      // every dot made a 5 000-line paragraph with no blank line cost
-      // ~100ms per keystroke in sentence granularity.
+    // Check Markdown inline emphasis/code closers (`**important.** Next.`).
+    let markdownCloserEnd = -1;
+    if (
+      !cjk &&
+      !nextIsEnd &&
+      !nextIsCloser &&
+      next !== undefined &&
+      MARKDOWN_INLINE_CLOSER.test(next)
+    ) {
+      let k = i + 1;
+      while (
+        k < text.length &&
+        (MARKDOWN_INLINE_CLOSER.test(text[k]) || CLOSING_PUNCT.test(text[k]))
+      ) {
+        k++;
+      }
+      if (k === text.length || /\s/.test(text[k])) {
+        markdownCloserEnd = k;
+      }
+    }
+
+    if (!cjk && !nextIsEnd && !nextIsCloser && markdownCloserEnd === -1) {
+      continue;
+    }
+
+    // Do not split inside Markdown link text `[foo.](#bar)` or `[foo.][ref]`.
+    if (next === "]" && (text[i + 2] === "(" || text[i + 2] === "[")) {
+      continue;
+    }
+
+    // Guard against abbreviations and ordered-list markers on single periods.
+    if (ch === "." && !isEllipsis) {
       const before = text.slice(Math.max(0, i - ABBREV_SCAN), i);
+      // Ordered list marker at start of text/line (`1. Item`).
+      if (/(?:^|\n)[ \t]*(?:>[ \t]*)*\d{1,9}$/.test(before)) continue;
       const m = /([A-Za-zÀ-ÿ.]+)$/.exec(before);
       const word = (m?.[1] ?? "").replace(/\./g, "").toLowerCase();
-      if (word && ABBREVIATIONS.has(word)) continue;
+      if (word && ABBREVIATIONS.has(word)) {
+        // "No." is only an abbreviation ("Number") before a digit ("No. 5"),
+        // not when answering a question ("No. I disagree.").
+        if (
+          word !== "no" ||
+          /^[ \t]+\d/.test(text.slice(i + 1, i + 12))
+        ) {
+          continue;
+        }
+      }
       // Single initial such as "J." in "J. Smith".
       if (word.length === 1 && /^[A-Z]$/.test(m?.[1] ?? "")) continue;
       // Version numbers / decimals: digit on both sides.
       if (/\d$/.test(before) && next !== undefined && /\d/.test(next)) continue;
     }
 
-    // Keep trailing closing quotes/brackets attached to the sentence they close.
-    let end = i + 1;
-    while (end < text.length && /["'”’」』）)\]】》]/.test(text[end])) end++;
+    // Keep trailing closing quotes/brackets (and inline emphasis closers)
+    // attached to the sentence they close.
+    let end = markdownCloserEnd !== -1 ? markdownCloserEnd : i + 1;
+    while (end < text.length && CLOSING_PUNCT.test(text[end])) {
+      if (text[end] === "]" && (text[end + 1] === "(" || text[end + 1] === "[")) {
+        break;
+      }
+      end++;
+    }
     i = end - 1;
     out.push(end);
   }
@@ -427,63 +773,123 @@ export function sentenceBoundaries(text: string): number[] {
  * a line lights that whole line — the granularity we can actually express.
  */
 function sentenceLines(state: EditorState, pos: number): Set<number> {
-  const total = state.doc.lines;
-  const headLine = state.doc.lineAt(pos).number;
+  const doc = state.doc;
+  const tree = syntaxTree(state);
+  const total = doc.lines;
+  const headLine = doc.lineAt(pos).number;
+  const out = new Set<number>([headLine]);
 
-  // Clamp to the surrounding focus unit: a sentence never crosses a blank
-  // line, a heading, a fence, a blockquote boundary, or into another list
-  // item.
+  const headInfo = inspectLine(doc, tree, headLine);
+  if (!headInfo.continuation) return out;
+  const anchorId = listItemIdentityFrom(doc, tree, headLine, headInfo);
+
+  // Expand outward in doubling windows so a 5,000-line paragraph without
+  // blank lines still resolves a local sentence in O(sentence length) while
+  // staying 100% identical to a full-paragraph scan.
   let first = headLine;
-  while (first > 1 && joinsUnit(state, first - 1, headLine)) first--;
   let last = headLine;
-  while (last < total && joinsUnit(state, last + 1, headLine)) last++;
+  let reachedFirst = false;
+  let reachedLast = false;
 
-  const start = state.doc.line(first).from;
-  const end = state.doc.line(last).to;
-  const text = state.doc.sliceString(start, end);
-  const rel = pos - start;
-
-  // Walk the boundaries to find the sentence containing the caret.
-  const bounds = sentenceBoundaries(text);
-  let from = 0;
-  let to = text.length;
-  for (const b of bounds) {
-    if (b > rel) {
-      to = b;
-      break;
+  const expandUnit = (limit: number) => {
+    let steps = 0;
+    while (first > 1 && steps < limit) {
+      if (!joinsAnchor(doc, tree, first - 1, anchorId)) {
+        reachedFirst = true;
+        break;
+      }
+      first--;
+      steps++;
     }
-    from = b;
+    if (first === 1) reachedFirst = true;
+
+    steps = 0;
+    while (last < total && steps < limit) {
+      if (!joinsAnchor(doc, tree, last + 1, anchorId)) {
+        reachedLast = true;
+        break;
+      }
+      last++;
+      steps++;
+    }
+    if (last === total) reachedLast = true;
+  };
+
+  let windowStep = 16;
+  let start = 0;
+  let text = "";
+  let from = 0;
+  let to = 0;
+
+  while (true) {
+    expandUnit(windowStep);
+    start = doc.line(first).from;
+    const end = doc.line(last).to;
+    text = doc.sliceString(start, end);
+    const rel = pos - start;
+
+    const bounds = sentenceBoundaries(text);
+    from = 0;
+    to = text.length;
+    let foundBefore = false;
+    let foundAfter = false;
+    for (const b of bounds) {
+      // Use `b >= rel` so a caret sitting immediately after a sentence
+      // terminator stays on the sentence just finished rather than dimming
+      // it and lighting the next sentence.
+      if (b >= rel) {
+        to = b;
+        foundAfter = true;
+        break;
+      }
+      from = b;
+      foundBefore = true;
+    }
+
+    const leftDone = reachedFirst || (foundBefore && from >= ABBREV_SCAN);
+    const rightDone = reachedLast || (foundAfter && to <= text.length - 4);
+    if (leftDone && rightDone) break;
+    windowStep *= 4;
   }
 
-  const out = new Set<number>();
-  // A sentence boundary lands just past its terminator. When the previous
-  // sentence ended at a line's trailing edge, that offset is the newline
-  // itself, and lineAt() would report the *previous* line — lighting a line
-  // the sentence never touches. Skip leading newlines before resolving.
+  // Skip leading whitespace (including trailing spaces / two-space hard line
+  // breaks left after the previous sentence's terminator) before resolving
+  // the starting line, so the previous line never leaks into the next sentence.
   let startRel = from;
-  while (startRel < to && text[startRel] === "\n") startRel++;
+  while (startRel < to && /\s/.test(text[startRel])) startRel++;
 
-  const a = state.doc.lineAt(start + startRel).number;
-  const b = state.doc.lineAt(start + Math.max(startRel, to - 1)).number;
+  const a = doc.lineAt(start + Math.min(startRel, Math.max(0, to - 1))).number;
+  const b = doc.lineAt(start + Math.max(startRel, Math.max(0, to - 1))).number;
   for (let n = a; n <= b; n++) out.add(n);
-  // The line the caret sits on is always lit, even if the range maths
-  // degenerated on an empty paragraph.
   out.add(headLine);
   return out;
 }
 
+interface LineBounds {
+  minLine: number;
+  maxLine: number;
+}
+
 /** Expand every selection range into the set of line numbers that stay lit. */
-function focusedLines(state: EditorState, cfg: EngineConfig): Set<number> {
+function focusedLines(
+  state: EditorState,
+  cfg: EngineConfig,
+  bounds?: LineBounds,
+): Set<number> {
   const out = new Set<number>();
-  const total = state.doc.lines;
+  const doc = state.doc;
+  const total = doc.lines;
+  const tree = syntaxTree(state);
+  const minLine = bounds ? Math.max(1, bounds.minLine) : 1;
+  const maxLine = bounds ? Math.min(total, bounds.maxLine) : total;
 
   for (const range of state.selection.ranges) {
-    const headLine = state.doc.lineAt(range.head).number;
+    const headLine = doc.lineAt(range.head).number;
     out.add(headLine);
     // A non-empty selection lights everything it touches.
     if (!range.empty) {
-      const a = state.doc.lineAt(range.from).number;
-      const b = state.doc.lineAt(range.to).number;
+      const a = Math.max(minLine, doc.lineAt(range.from).number);
+      const b = Math.min(maxLine, doc.lineAt(range.to).number);
       for (let n = a; n <= b; n++) out.add(n);
     }
 
@@ -495,40 +901,51 @@ function focusedLines(state: EditorState, cfg: EngineConfig): Set<number> {
     if (cfg.granularity === "paragraph") {
       // Expansion stops at the focus unit's edges: blank lines, headings,
       // fences, quotes, frontmatter — and the borders between list items.
+      // When the caret itself sits on a non-continuation line (blank line,
+      // heading, fence, quote, frontmatter), do not pull neighbouring
+      // paragraphs into focus.
+      const headInfo = inspectLine(doc, tree, headLine);
+      if (!headInfo.continuation) continue;
+      const anchorId = listItemIdentityFrom(doc, tree, headLine, headInfo);
+      const minStop = headLine > minLine ? minLine : headLine;
+      const maxStop = headLine < maxLine ? maxLine : headLine;
       let n = headLine;
-      while (n > 1 && joinsUnit(state, n - 1, headLine)) out.add(--n);
+      while (n > minStop && joinsAnchor(doc, tree, n - 1, anchorId)) out.add(--n);
       n = headLine;
-      while (n < total && joinsUnit(state, n + 1, headLine)) out.add(++n);
+      while (n < maxStop && joinsAnchor(doc, tree, n + 1, anchorId)) out.add(++n);
       continue;
     }
 
     if (cfg.granularity !== "section") continue;
 
-    // Walk up to the heading that owns this line. NB: headingLevelAt
-    // returns 0 for ordinary text, so the level must be tested for > 0
-    // as well — otherwise every plain line would look like a match.
-    let owner = 0;
+    // Walk up to the heading span that owns this line.
+    let owner: HeadingSpan | null = null;
     for (let n = headLine; n >= 1; n--) {
-      const hl = headingLevelAt(state, n);
-      if (hl > 0 && hl <= cfg.sectionLevel) {
-        owner = n;
+      const hs = headingSpanAt(state, n);
+      if (hs && hs.level <= cfg.sectionLevel) {
+        owner = hs;
         break;
       }
     }
-    if (owner === 0) {
-      // Above the first heading: the whole preamble is one section.
-      let last = 1;
-      for (let n = 1; n <= total; n++) {
-        if (headingLevelAt(state, n) > 0) break;
+    if (!owner) {
+      // Above the first section-level heading: the whole preamble is one
+      // section, including any deeper sub-headings before the first section
+      // heading.
+      let last = 0;
+      for (let n = 1; n <= maxLine; n++) {
+        const hs = headingSpanAt(state, n);
+        if (hs && hs.level <= cfg.sectionLevel) break;
         last = n;
       }
-      for (let n = 1; n <= last; n++) out.add(n);
+      for (let n = minLine; n <= last; n++) out.add(n);
       continue;
     }
-    if (cfg.keepHeading) out.add(owner);
-    for (let n = owner + 1; n <= total; n++) {
-      const hl = headingLevelAt(state, n);
-      if (hl > 0 && hl <= cfg.sectionLevel) break;
+    if (cfg.keepHeading) {
+      for (let n = owner.firstLine; n <= owner.lastLine; n++) out.add(n);
+    }
+    for (let n = owner.lastLine + 1; n <= maxLine; n++) {
+      const hs = headingSpanAt(state, n);
+      if (hs && hs.level <= cfg.sectionLevel) break;
       out.add(n);
     }
   }
@@ -536,7 +953,8 @@ function focusedLines(state: EditorState, cfg: EngineConfig): Set<number> {
 }
 
 /** Test-only alias so test/engine.test.mjs can drive the real function. */
-export const focusedLinesForTest = focusedLines;
+export const focusedLinesForTest = (state: EditorState, cfg: EngineConfig) =>
+  focusedLines(state, cfg);
 /** Test-only: the real build(), so decoration counts can be asserted. */
 export const buildForTest = build;
 
@@ -553,20 +971,23 @@ function build(
   cfg: EngineConfig,
   visible: readonly Span[],
 ): DecorationSet {
-  if (!cfg.enabled) return Decoration.none;
+  if (!cfg.enabled || visible.length === 0) return Decoration.none;
 
-  const lit = focusedLines(state, cfg);
-  const builder = new RangeSetBuilder<Decoration>();
   const total = state.doc.lines;
-  const frontmatterEnd = frontmatterEndLine(state);
+  let minVisible = total;
   let maxVisible = 0;
   for (const range of visible) {
+    const from = state.doc.lineAt(range.from).number;
     const to = state.doc.lineAt(range.to).number;
+    if (from < minVisible) minVisible = from;
     if (to > maxVisible) maxVisible = to;
   }
-  const displayMath: ReadonlySet<number> = cfg.exemptRich
-    ? displayMathLines(state, Math.min(maxVisible, total))
-    : new Set();
+  const lit = focusedLines(state, cfg, {
+    minLine: minVisible,
+    maxLine: Math.min(maxVisible, total),
+  });
+  const builder = new RangeSetBuilder<Decoration>();
+  const scan = scanDocUpTo(state, Math.min(maxVisible, total));
 
   // Decoration.line ranges must ascend and never repeat a line. A single
   // long line can straddle two visible ranges, so we dedupe as we go.
@@ -578,7 +999,7 @@ function build(
       if (n === lastLine) continue;
       lastLine = n;
       if (lit.has(n)) continue;
-      if (isExemptLine(state, n, cfg, frontmatterEnd, displayMath)) continue;
+      if (isExemptLine(state, n, cfg, scan)) continue;
       const line = state.doc.line(n);
       if (line.length === 0) continue; // trailing newline: no glyphs
       builder.add(line.from, line.from, dimmedLine);
@@ -590,6 +1011,8 @@ function build(
 class FocusEngine {
   decorations: DecorationSet;
   readonly view: EditorView;
+  private lastDim: number | null = null;
+  private lastTransition: number | null = null;
 
   constructor(view: EditorView) {
     this.view = view;
@@ -604,7 +1027,8 @@ class FocusEngine {
       update.docChanged ||
       update.selectionSet ||
       update.viewportChanged ||
-      update.startState.facet(configFacet) !== cfg
+      update.startState.facet(configFacet) !== cfg ||
+      syntaxTree(update.state) !== syntaxTree(update.startState)
     ) {
       this.decorations = build(
         update.view.state,
@@ -617,8 +1041,14 @@ class FocusEngine {
 
   applyVars(cfg: EngineConfig) {
     const dom = this.view.dom;
-    dom.style.setProperty("--dl-dim", String(cfg.dimOpacity));
-    dom.style.setProperty("--dl-transition", `${cfg.transitionMs}ms`);
+    if (this.lastDim !== cfg.dimOpacity) {
+      dom.style.setProperty("--dl-dim", String(cfg.dimOpacity));
+      this.lastDim = cfg.dimOpacity;
+    }
+    if (this.lastTransition !== cfg.transitionMs) {
+      dom.style.setProperty("--dl-transition", `${cfg.transitionMs}ms`);
+      this.lastTransition = cfg.transitionMs;
+    }
   }
 
   destroy() {
@@ -650,8 +1080,8 @@ export function focusEngineSpec() {
 }
 
 /** The extension installed into every markdown editor. */
-export function focusExtension(): Extension {
-  return [focusEngine, configCompartment.of(configFacet.of(DEFAULT_CONFIG))];
+export function focusExtension(initialConfig: EngineConfig = DEFAULT_CONFIG): Extension {
+  return [focusEngine, configCompartment.of(configFacet.of(initialConfig))];
 }
 
 function sameEngineConfig(a: EngineConfig, b: EngineConfig): boolean {
@@ -697,25 +1127,41 @@ export const DEFAULT_SCOPE: ScopeRules = {
 };
 
 function norm(p: string): string {
-  return p.replace(/\\/g, "/").replace(/^\.\//, "").toLowerCase();
+  return p
+    .trim()
+    .replace(/\\/g, "/")
+    .replace(/^\.\//, "")
+    .replace(/^\/+/, "")
+    .replace(/\/+$/, "")
+    .toLowerCase();
 }
 
-/**
- * Folder-aware glob. A pattern containing no slash is matched against each
- * path segment, so "novels" covers "a/novels/b.md". Otherwise "*" is the
- * only wildcard.
- */
-function matchPath(path: string, pattern: string): boolean {
-  if (pattern === "") return false;
-  if (!pattern.includes("/")) return path.split("/").includes(pattern);
-  if (!pattern.includes("*")) {
-    return path === pattern || path.startsWith(pattern + "/");
-  }
+function globToRegExp(pattern: string): RegExp {
   const rx = pattern
     .split("*")
     .map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
     .join(".*");
-  return new RegExp(`^${rx}$`).test(path);
+  return new RegExp(`^${rx}$`);
+}
+
+/**
+ * Folder-aware glob. A pattern containing no slash is matched against each
+ * path segment (with `*` wildcard support, so "novels/", "novels", "draft-*",
+ * and "*.md" all work). Patterns with slashes match from the vault root.
+ */
+function matchPath(path: string, pattern: string): boolean {
+  if (pattern === "") return false;
+  if (!pattern.includes("/")) {
+    if (!pattern.includes("*")) {
+      return path.split("/").includes(pattern);
+    }
+    const re = globToRegExp(pattern);
+    return re.test(path) || path.split("/").some((seg) => re.test(seg));
+  }
+  if (!pattern.includes("*")) {
+    return path === pattern || path.startsWith(pattern + "/");
+  }
+  return globToRegExp(pattern).test(path);
 }
 
 /**

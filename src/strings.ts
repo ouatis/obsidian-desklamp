@@ -73,7 +73,7 @@ const en = {
   transitionDesc: "0 disables the fade.",
 
   dimTitleName: "Dim the note title",
-  dimTitleDesc: "Dims the note title and the tab title as well.",
+  dimTitleDesc: "Dims the inline title and pane header title as well.",
 
   onlyPathsName: "Only these paths",
   onlyPathsDesc:
@@ -119,9 +119,16 @@ const en = {
   diagNoMarkdown: "no markdown note open",
   diagEditors: (n: number) => `editors attached: ${n}`,
   diagDimmedLines: (n: number) => `lines currently carrying .dl-dim: ${n}`,
+  diagReasonReadingView:
+    "current note is in Reading view (only Editing view is dimmed)",
+  diagReasonOutOfScope:
+    "current note is excluded by scope rules or frontmatter",
+  diagReasonFullOpacity: "opacity is set to 1 (no dimming)",
+  diagReasonNoEditor: "no editable Markdown view is active",
   diagVerdictBlocked: (reason: string) => `VERDICT: not dimming, because: ${reason}`,
   diagVerdictOk: "VERDICT: engine config looks correct",
   diagCopied: " (full report copied to clipboard)",
+  diagCopyFailed: " (could not copy report to clipboard)",
 };
 
 type Dict = typeof en;
@@ -176,7 +183,7 @@ const zh: Dict = {
   transitionDesc: "0 表示不做淡入淡出。",
 
   dimTitleName: "同时暗掉标题",
-  dimTitleDesc: "笔记标题与标签页标题一并变暗。",
+  dimTitleDesc: "同时调暗行内标题与窗格顶部标题。",
 
   onlyPathsName: "只对这些路径生效",
   onlyPathsDesc: "每行一个文件夹或文件，留空表示全部笔记。例：novels/ drafts/",
@@ -220,9 +227,14 @@ const zh: Dict = {
   diagNoMarkdown: "未打开 Markdown 笔记",
   diagEditors: (n: number) => `已挂载编辑器数：${n}`,
   diagDimmedLines: (n: number) => `当前带 .dl-dim 的行数：${n}`,
+  diagReasonReadingView: "当前处于阅读视图（仅在编辑视图生效）",
+  diagReasonOutOfScope: "当前笔记不在生效路径内，或被 frontmatter 关闭",
+  diagReasonFullOpacity: "透明度设为 1（不变暗）",
+  diagReasonNoEditor: "当前没有可编辑的 Markdown 视图",
   diagVerdictBlocked: (reason: string) => `结论：未变暗，原因：${reason}`,
   diagVerdictOk: "结论：引擎配置正常",
   diagCopied: "（完整诊断已复制到剪贴板）",
+  diagCopyFailed: "（复制到剪贴板失败）",
 };
 
 const ja: Dict = {
@@ -275,7 +287,7 @@ const ja: Dict = {
   transitionDesc: "0 でフェードなし。",
 
   dimTitleName: "ノートタイトルも暗くする",
-  dimTitleDesc: "ノートタイトルとタブタイトルも暗くします。",
+  dimTitleDesc: "インラインタイトルとペイン上部のタイトルも暗くします。",
 
   onlyPathsName: "このパスだけに適用",
   onlyPathsDesc:
@@ -321,9 +333,14 @@ const ja: Dict = {
   diagNoMarkdown: "Markdown ノートが開かれていません",
   diagEditors: (n: number) => `接続中のエディタ数：${n}`,
   diagDimmedLines: (n: number) => `.dl-dim 付き行数：${n}`,
+  diagReasonReadingView: "現在は閲覧ビューです（編集ビューでのみ暗くなります）",
+  diagReasonOutOfScope: "このノートは適用範囲外か、frontmatter で無効になっています",
+  diagReasonFullOpacity: "不透明度が 1（暗くしない設定）です",
+  diagReasonNoEditor: "編集可能な Markdown ビューがありません",
   diagVerdictBlocked: (reason: string) => `判定：暗くなっていません（理由：${reason}）`,
   diagVerdictOk: "判定：エンジンの設定は正常です",
   diagCopied: "（診断全文をクリップボードにコピーしました）",
+  diagCopyFailed: "（クリップボードへのコピーに失敗しました）",
 };
 
 export const DICTS: Record<Lang, Dict> = { en, zh, ja };

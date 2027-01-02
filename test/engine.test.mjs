@@ -1105,5 +1105,164 @@ t("rich lines: display math inside blockquote or callout stays lit", () => {
 	assert.equal(set.size, 1, "quoted display math lines should be exempted, leaving only outro dimmed");
 });
 
+/* ----------------------- P0 & P1 audit regressions ----------------------- */
+
+t("P0-1 scope: trailing slashes, leading slashes, and bare wildcards work in onlyPaths and exceptPaths", () => {
+	// The settings UI itself gives "novels/" and "drafts/" as examples.
+	assert.equal(pathInScope("novels/ch1.md", { ...RULES, onlyPaths: ["novels/"] }), true);
+	assert.equal(pathInScope("a/novels/ch1.md", { ...RULES, onlyPaths: ["novels/"] }), true);
+	assert.equal(pathInScope("other/ch1.md", { ...RULES, onlyPaths: ["novels/"] }), false);
+	assert.equal(pathInScope("drafts/wip.md", { ...RULES, exceptPaths: ["drafts/"] }), false);
+	assert.equal(pathInScope("10-创作/草稿/b.md", { ...RULES, onlyPaths: ["10-创作/"], exceptPaths: ["10-创作/草稿/"] }), false);
+	assert.equal(pathInScope("novels/ch1.md", { ...RULES, onlyPaths: ["/novels/"] }), true);
+	assert.equal(pathInScope("novels/draft-01.md", { ...RULES, exceptPaths: ["draft-*"] }), false);
+	assert.equal(pathInScope("novels/ch1.md", { ...RULES, onlyPaths: ["*.md"] }), true);
+	assert.equal(pathInScope("novels/ch1.txt", { ...RULES, onlyPaths: ["*.md"] }), false);
+});
+
+t("P0-2 anchor: caret on blank line, heading, or quote never pulls adjacent paragraphs into focus", () => {
+	const blankDoc = "para one\n\npara two";
+	assert.deepEqual(litIn(blankDoc, { granularity: "paragraph" }, 2), [2]);
+	assert.deepEqual(litIn(blankDoc, { granularity: "sentence" }, 2), [2]);
+
+	const headingDoc = "# Heading\npara below";
+	assert.deepEqual(litIn(headingDoc, { granularity: "paragraph" }, 1), [1]);
+	assert.deepEqual(litIn(headingDoc, { granularity: "sentence" }, 1), [1]);
+
+	const quoteDoc = "> quote line\npara below";
+	assert.deepEqual(litIn(quoteDoc, { granularity: "paragraph" }, 1), [1]);
+});
+
+t("P0-3 Setext: section mode lights title, underline, and body together on both Lezer and Obsidian trees", () => {
+	const setextDoc = [
+		"Intro", // 1
+		"", // 2
+		"Section One", // 3 (Setext H2)
+		"-----------", // 4
+		"body one", // 5
+		"body two", // 6
+		"", // 7
+		"Section Two", // 8 (Setext H1)
+		"===========", // 9
+		"body three", // 10
+	].join("\n");
+	const l2Keep = { granularity: "section", sectionLevel: 2, keepHeading: true };
+	const l2Drop = { granularity: "section", sectionLevel: 2, keepHeading: false };
+	// Caret on title line, underline line, or body lights the full Setext heading + body.
+	assert.deepEqual(litIn(setextDoc, l2Keep, 3), [3, 4, 5, 6, 7]);
+	assert.deepEqual(litIn(setextDoc, l2Keep, 4), [3, 4, 5, 6, 7]);
+	assert.deepEqual(litIn(setextDoc, l2Keep, 5), [3, 4, 5, 6, 7]);
+	assert.deepEqual(litIn(setextDoc, l2Drop, 5), [5, 6, 7]);
+
+	// Obsidian 1.16 recorded tree: lines 29-30 are Setext H2, line 31 is body before Setext H1 on 32-33.
+	assert.deepEqual(litWith(OBSIDIAN, l2Keep, 29), [29, 30, 31]);
+	assert.deepEqual(litWith(OBSIDIAN, l2Keep, 30), [29, 30, 31]);
+	assert.deepEqual(litWith(OBSIDIAN, l2Keep, 31), [29, 30, 31]);
+	assert.deepEqual(litWith(OBSIDIAN, l2Drop, 31), [31]);
+
+	// Preamble with deeper ### sub-heading before the first ## section heading stays one preamble.
+	const preambleDoc = ["preamble", "### Sub in preamble", "sub body", "## First H2", "after"].join("\n");
+	assert.deepEqual(litIn(preambleDoc, l2Keep, 1), [1, 2, 3]);
+	assert.deepEqual(litIn(preambleDoc, l2Keep, 3), [1, 2, 3]);
+});
+
+t("P0-4 exemptions: block-ID math, inline triple backticks, and leading --- rules never leak exemptions", () => {
+	const mathBlockIdDoc = ["intro", "$$x^2$$ ^eq1", "prose after math"].join("\n");
+	const s1 = EditorState.create({ doc: mathBlockIdDoc, extensions: [markdown()] });
+	const set1 = buildForTest(s1, { ...DEFAULT_CONFIG, granularity: "line" }, [{ from: 0, to: s1.doc.length }]);
+	assert.equal(set1.size, 1, "prose after `$$x^2$$ ^eq1` must still dim");
+
+	const inlineTripleTickDoc = ["intro", "```inline code```", "$$a + b$$", "prose"].join("\n");
+	const s2 = EditorState.create({ doc: inlineTripleTickDoc, extensions: [markdown()] });
+	const set2 = buildForTest(s2, { ...DEFAULT_CONFIG, granularity: "line" }, [{ from: 0, to: s2.doc.length }]);
+	assert.equal(set2.size, 2, "inline triple backticks must not swallow following display math exemption");
+
+	const hrDoc = ["---", "", "Normal paragraph between two rules.", "", "---", "after"].join("\n");
+	const s3 = EditorState.create({ doc: hrDoc, extensions: [markdown()] });
+	const set3 = buildForTest(
+		EditorState.create({
+			doc: hrDoc,
+			extensions: [markdown()],
+			selection: EditorSelection.create([at(s3, 6)]),
+		}),
+		{ ...DEFAULT_CONFIG, granularity: "line" },
+		[{ from: 0, to: s3.doc.length }],
+	);
+	assert.equal(set3.size, 3, "leading --- horizontal rule must not be exempted as frontmatter");
+
+	const blockScalarFm = ["\uFEFF---", "title: x", "notes: |", "  paragraph inside yaml", "---", "body"].join("\n");
+	const s4 = EditorState.create({ doc: blockScalarFm, extensions: [markdown()] });
+	const set4 = buildForTest(
+		EditorState.create({
+			doc: blockScalarFm,
+			extensions: [markdown()],
+			selection: EditorSelection.create([at(s4, 6)]),
+		}),
+		{ ...DEFAULT_CONFIG, granularity: "line" },
+		[{ from: 0, to: s4.doc.length }],
+	);
+	assert.equal(set4.size, 0, "valid YAML frontmatter with BOM and block scalar stays exempted");
+});
+
+t("P0-5 & P1 sentence: end-of-sentence caret, hard breaks, No./Dr..., markdown emphasis, links, and ordered lists", () => {
+	// Caret right after terminator at end of a multi-line sentence keeps that sentence lit, not the next.
+	const multiSent = ["First part", "second part.", "Next sentence."].join("\n");
+	const s0 = EditorState.create({ doc: multiSent, extensions: [markdown()] });
+	const afterDot = s0.doc.line(2).to;
+	const sEnd = EditorState.create({
+		doc: multiSent,
+		extensions: [markdown()],
+		selection: EditorSelection.create([EditorSelection.cursor(afterDot)]),
+	});
+	assert.deepEqual([...focusedLines(sEnd, { granularity: "sentence" })].sort((a, b) => a - b), [1, 2]);
+
+	// Trailing two-space hard break on line 1 must not leak line 1 when caret is on line 2.
+	const hardBreak = "First sentence.  \nSecond sentence.";
+	const sh0 = EditorState.create({ doc: hardBreak, extensions: [markdown()] });
+	const sh = EditorState.create({
+		doc: hardBreak,
+		extensions: [markdown()],
+		selection: EditorSelection.create([EditorSelection.cursor(sh0.doc.line(2).from + 2)]),
+	});
+	assert.deepEqual([...focusedLines(sh, { granularity: "sentence" })].sort((a, b) => a - b), [2]);
+
+	// Sentence segmentation edge cases.
+	assert.deepEqual(sentenceBoundaries("No. I disagree."), [3, 15]);
+	assert.deepEqual(sentenceBoundaries("See No. 5 now."), [14]);
+	assert.deepEqual(sentenceBoundaries("Dr... wait."), [5, 11]);
+	assert.deepEqual(sentenceBoundaries("It is **important.** Next."), [20, 26]);
+	assert.deepEqual(sentenceBoundaries("See [foo.](#bar) here."), [22]);
+	assert.deepEqual(sentenceBoundaries("1. First item."), [14]);
+});
+
+t("P1 exemptions: indented code blocks and list-nested fences and callouts stay exempted under Lezer", () => {
+	const indentedCode = ["intro", "", "    const a = 1;", "    const b = 2;", "", "outro"].join("\n");
+	const s1 = EditorState.create({ doc: indentedCode, extensions: [markdown()] });
+	const set1 = buildForTest(
+		s1,
+		{ ...DEFAULT_CONFIG, granularity: "line", exemptCode: true },
+		[{ from: 0, to: s1.doc.length }],
+	);
+	assert.equal(set1.size, 1, "only outro should dim; 4-space indented code block must stay lit");
+
+	const nestedFenceAndQuote = [
+		"intro",
+		"- item",
+		"  ```js",
+		"  const x = 1;",
+		"  ```",
+		"  > [!note]",
+		"  > callout body",
+	].join("\n");
+	const s2 = EditorState.create({ doc: nestedFenceAndQuote, extensions: [markdown()] });
+	const set2 = buildForTest(
+		s2,
+		{ ...DEFAULT_CONFIG, granularity: "line", exemptCode: true, exemptCallouts: true },
+		[{ from: 0, to: s2.doc.length }],
+	);
+	// Only line 2 ("- item") should dim; lines 3-5 (list-nested fence) and 6-7 (list-nested callout) stay lit.
+	assert.equal(set2.size, 1, "list-nested fence and callout lines must all stay lit");
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail > 0) process.exit(1);
